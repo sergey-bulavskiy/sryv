@@ -19,6 +19,7 @@ var yaw:=0.
 var spin:=0.
 var pitch_rate:=0.
 var roll_rate:=0.
+var road_bank:=0.
 var steer:=0.
 var slip:=0.
 var air:=0.
@@ -137,6 +138,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	var tz:=0.
 	var downhill:=0.
 	var across:=0.
+	var bank_slope:=0.
 	var load:=[0.,0.]
 	var cs:=cos(yaw)
 	var sn:=sin(yaw)
@@ -149,6 +151,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		var s:=d+f*cs-side*sn
 		var sx:=(h(a+.15,s)-h(a-.15,s))/.3
 		var sd:=(h(a,s+.15)-h(a,s-.15))/.3
+		bank_slope+=(sx*cs-sd*sn)*.25
 		var comp:=.69+sag+h(a,s)-y-f*sin(pitch)-side*sin(roll)
 		travel[i]=clampf(comp-sag,-sag,.205)
 		if comp<=0.: continue
@@ -175,6 +178,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		flow_time-=dt
 		if flow_time<=0.:clear_flow()
 	if lift>.05:
+		road_bank=atan(bank_slope)
 		if air>.14:
 			last_jump=air
 			landing=minf(1.,air)
@@ -221,11 +225,19 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		# Air controls change attitude only. Positive turn lowers the right side.
 		spin+=dt*(.44*turn-spin*2.6)
 		pitch_rate+=dt*(.52*(brake-gas)-pitch_rate*2.4)
-		roll_rate+=dt*(-.55*turn-roll_rate*2.4)
+		# A held key sets a small target bank rather than adding roll indefinitely.
+		var air_bank:=clampf(road_bank,-.16,.16)-turn*.095
+		var stabilize:=smoothstep(.02,.10,absf(roll-road_bank)+absf(turn))
+		roll_rate+=dt*(18.*(air_bank-roll)*stabilize-roll_rate*lerpf(2.98,7.,stabilize))
 	spin=clampf(spin,-.68,.68)
 	yaw=clampf(yaw+dt*spin,-.65,.65)
 	pitch_rate+=dt*((tx+.49*ax)/1.85-.44*pitch_rate)
-	roll_rate+=dt*((tz+.5*ay)/.91-.58*roll_rate)
+	if lift>.05:
+		# Resist roll relative to the snow, not relative to the horizon.
+		var cornering:=smoothstep(0.,.35,absf(steer))
+		var anti_roll:=(72.*(road_bank-roll)-8.42*roll_rate)*cornering
+		var transfer:=clampf(ay*lerpf(.5,.245,cornering),-3.6,3.6)
+		roll_rate+=dt*((tz+transfer)/.91+anti_roll-.58*roll_rate)
 	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
 	roll=clampf(roll+dt*roll_rate,-.42,.42)
 	v=maxf(0.,v+dt*(ax*cs-ay*sn+downhill-((.00070 if freeride else .0012)*1360./m+.00018)*v*v-.23))

@@ -1,9 +1,10 @@
 extends Node3D
 const Sim=preload("motion.gd")
 const Car=preload("car.gd")
-const GT=preload("gt.gd")
 var orbit:=-2.32
-var elevation:=.205
+var elevation:=.29
+var studio:=Environment.new()
+var floor_mesh:=MeshInstance3D.new()
 var zoom:=1.
 const Ridge=preload("ridge.gd")
 var a
@@ -53,6 +54,18 @@ func label(x,y,size,color=Color.WHITE):
 	hud.add_child(l)
 	return l
 func _ready():
+	studio.background_mode=Environment.BG_SKY
+	studio.sky=Sky.new()
+	studio.sky.sky_material=ShaderMaterial.new()
+	studio.sky.sky_material.shader=preload("studio.gdshader")
+	studio.tonemap_mode=Environment.TONE_MAPPER_ACES
+	studio.ssao_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
+	floor_mesh.mesh=PlaneMesh.new()
+	floor_mesh.mesh.size=Vector2(800.,800.)
+	floor_mesh.material_override=ShaderMaterial.new()
+	floor_mesh.material_override.shader=preload("studio_floor.gdshader")
+	floor_mesh.position.y=150.
+	add_child(floor_mesh)
 	add_child(camera)
 	add_child(fx)
 	camera.near=.16
@@ -115,13 +128,13 @@ func setup():
 	world.skyline.position=Vector3.ZERO
 	world.range_material.set_shader_parameter("travel_km",Vector2.ZERO)
 	world.snow.set_shader_parameter("contact_patch",Vector4(0.,0.,0.,1.))
-	car=GT.new() if c==0 else Car.new()
+	car=Car.new()
 	add_child(car)
-	car.build(c,a.BASE[c])
+	car.build(c)
 	car.update_pose(a,false,0.)
-	echo_car=GT.new() if c==0 else Car.new()
+	echo_car=Car.new()
 	add_child(echo_car)
-	echo_car.build(c,a.BASE[c],true)
+	echo_car.build(c,true)
 	echo_car.hide()
 	record=settings.get_value(str("alpine07_",t,c),"time",0.)
 	best=settings.get_value(str("alpine07_",t,c),"path",[])
@@ -130,16 +143,29 @@ func setup():
 	car.reset_physics_interpolation()
 	menu()
 func show_preview():
-	# The camera is uphill of the start and can be on a higher lateral bank.
-	var up:Vector3=car.basis.y
-	camera.position=car.position+car.basis*Vector3(sin(orbit),elevation,cos(orbit))*11.25*zoom
-	var ground:float=a.h(camera.position.x,-camera.position.z)
-	camera.position.y=maxf(camera.position.y,ground+.85)
-	camera.look_at(car.position+up*.1,up)
+	car.position=Vector3(0.,150.69,0.)
+	car.rotation=Vector3.ZERO
+	for wheel in car.hubs:wheel.position.y=car.radius-.69
+	var hub:Vector3=car.hubs[0].position
+	floor_mesh.material_override.set_shader_parameter("axle",Vector2(-hub.x,-hub.z))
+	var distance:float=[10.35,11.8,10.45][c]
+	var center:Vector3=car.position+Vector3.UP*[0.,.16,.025][c]
+	camera.position=center+Vector3(sin(orbit),elevation,cos(orbit)).normalized()*distance*zoom
+	camera.look_at(center)
 	camera.fov=26.
 	camera.rotate_object_local(Vector3.UP,deg_to_rad(8.35))
 	camera.reset_physics_interpolation()
 func menu():
+	var leaving_studio:bool=camera.environment==studio and state==1
+	world.visible=state!=0
+	fx.visible=state!=0
+	floor_mesh.visible=state==0
+	camera.environment=studio if state==0 else null
+	if leaving_studio:
+		car.update_pose(a,false,0.)
+		car.reset_physics_interpolation()
+		cy=preload("res://chase.gd").follow(camera,a,view,freeride,cy,0.,car.transform)
+		camera.reset_physics_interpolation()
 	inspect_hint.visible=state==0
 	credits.hide()
 	flow_label.hide()

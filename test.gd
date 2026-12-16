@@ -5,6 +5,25 @@ class SteeringRun extends "motion.gd":
 	func h(_a:float,s:float)->float:
 		return -.3*s
 
+func test_bank()->bool:
+	for model in 3:
+		for direction in [-1.,1.]:
+			for airborne in [false,true]:
+				var run:=SteeringRun.new(0,model)
+				run.y=40. if airborne else .69
+				run.pitch=atan(-.3)
+				run.v=50.
+				run.w=0. if airborne else -15.
+				for i in 240:
+					run.tick(1./120.,0.,0.,direction,false)
+					if airborne:
+						if absf(run.roll)>deg_to_rad(6.):return false
+					else:
+						if absf(run.roll-run.road_bank)>deg_to_rad(4.):return false
+						for travel in run.travel:
+							if travel<-.05:return false
+	return true
+
 func test_steering()->bool:
 	var passed:=true
 	for scenario in [[120.,1.,false],[300.,.65,false],[300.,1.,true]]:
@@ -90,6 +109,10 @@ func _initialize():
 		variation=maxf(variation,absf(delta))
 		if absf(one.h(20.,d+.01)-one.h(20.,d))>.03:quit(1);return
 	if variation<10.:quit(1);return
+	if not test_bank():
+		printerr("Excessive bank or unloaded wheel at 180 km/h")
+		quit(1)
+		return
 	if not test_steering():
 		printerr("Steering failed")
 		quit(1)

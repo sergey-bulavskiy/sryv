@@ -45,6 +45,12 @@ func run():
 			node.t=track
 			node.c=(track+1)%3
 			node.setup()
+			assert(node.car.brake_light!=null and node.car.hubs.size()==4)
+			assert(node.car.get_child(0).scale.is_equal_approx(Vector3.ONE))
+			assert(node.car.radius>.33 and node.car.radius<.40)
+			assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
+			assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
+			assert(node.camera.environment==node.studio and not node.world.visible)
 			var eye:Vector3=node.camera.position
 			for j in 17:
 				var point:=eye.lerp(node.car.position,j/16.)
@@ -58,6 +64,7 @@ func run():
 	key(node,KEY_F2)
 	key(node,KEY_F3)
 	key(node,KEY_ENTER)
+	assert(node.camera.environment==null and node.world.visible and absf(node.car.position.y-node.a.y)<.2)
 	node.a.d=7000.
 	node.a.y=node.a.h(0.,7000.)+.69
 	node._physics_process(1./120.)
