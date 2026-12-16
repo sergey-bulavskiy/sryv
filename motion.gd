@@ -25,6 +25,8 @@ var slip:=0.
 var air:=0.
 var flight:=0.
 var landing:=0.
+var damping_time:=0.
+var held_throttle:=false
 var travel:=[0.,0.,0.,0.]
 var clock:=0.
 var peak:=0.
@@ -112,11 +114,11 @@ func touchdown(sx:float,sd:float,cs:float,sn:float):
 	var impact:=(grade*speed-w)/sqrt(1.+sx*sx+sd*sd)
 	var tilt:=pitch-atan(sd*cs+sx*sn)
 	var bank:=roll-atan(sx*cs-sd*sn)
-	if impact>8.5 or impact>speed*.22:
+	if impact>9.4 or impact>speed*.24:
 		clear_flow()
 		return
 	if air<.15 or speed<12. or grade>-.06 or impact<0. \
-			or tilt*tilt+bank*bank>.26*.26 or absf(slip)>.27:
+			or tilt*tilt+bank*bank>.30*.30 or absf(slip)>.27:
 		end_combo()
 		return
 	flow=mini(3,flow+1)
@@ -137,6 +139,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	var downhill:=0.
 	var across:=0.
 	var bank_slope:=0.
+	var grade_slope:=0.
 	var load:=[0.,0.]
 	var cs:=cos(yaw)
 	var sn:=sin(yaw)
@@ -150,6 +153,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		var sx:=(h(a+.15,s)-h(a-.15,s))/.3
 		var sd:=(h(a,s+.15)-h(a,s-.15))/.3
 		bank_slope+=(sx*cs-sd*sn)*.25
+		grade_slope+=(sd*cs+sx*sn)*.25
 		var comp:=.69+sag+h(a,s)-y-f*sin(pitch)-side*sin(roll)
 		travel[i]=clampf(comp-sag,-sag,.205)
 		if comp<=0.: continue
@@ -163,6 +167,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		tz+=force*side
 		downhill-=sd*force
 		across-=sx*force
+	damping_time=maxf(0.,damping_time-dt)
 	landing=move_toward(landing,0.,dt*3.)
 	steer=lerpf(steer,turn,1.-exp(-dt*1.08*tuning.response))
 	var lateral:=u*cs-v*sn
@@ -176,9 +181,11 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		flow_time-=dt
 		if flow_time<=0.:end_combo()
 	if lift>.05:
+		held_throttle=gas>.5
 		road_bank=atan(bank_slope)
 		if brake>0. or hand:clear_flow()
 		if air>.14:
+			damping_time=.48
 			last_jump=air
 			landing=minf(1.,air)
 			if brake<=0. and not hand:
@@ -223,12 +230,16 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		air+=dt
 		flight+=dt
 		# Air controls change attitude only. Positive turn lowers the right side.
-		spin+=dt*(.44*turn-spin*2.6)
-		pitch_rate+=dt*(.52*(brake-gas)-pitch_rate*2.4)
+		spin+=dt*(1.34*turn-spin*3.4)
+		if gas<.5 or brake>.5:held_throttle=false
+		# Carrying throttle over a crest shouldn't force a nosedive.
+		var pitch_input:=brake-gas
+		if held_throttle:pitch_input=clampf((atan2(w,maxf(v,1.))-pitch)*1.8,-.4,.4)
+		pitch_rate+=dt*(2.45*pitch_input-4.1*pitch_rate)
 		# A held key sets a small target bank rather than adding roll indefinitely.
-		var air_bank:=clampf(road_bank,-.16,.16)-turn*.095
+		var air_bank:=clampf(road_bank,-.16,.16)-turn*.098
 		var stabilize:=smoothstep(.02,.10,absf(roll-road_bank)+absf(turn))
-		roll_rate+=dt*(18.*(air_bank-roll)*stabilize-roll_rate*lerpf(2.98,7.,stabilize))
+		roll_rate+=dt*(25.*(air_bank-roll)*stabilize-roll_rate*lerpf(2.98,7.,stabilize))
 	spin=clampf(spin,-.68,.68)
 	yaw=clampf(yaw+dt*spin,-.65,.65)
 	pitch_rate+=dt*((tx+.49*ax)/1.85-.44*pitch_rate)
@@ -238,6 +249,16 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		var anti_roll:=(72.*(road_bank-roll)-8.42*roll_rate)*cornering
 		var transfer:=clampf(ay*lerpf(.5,.245,cornering),-3.6,3.6)
 		roll_rate+=dt*((tz+transfer)/.91+anti_roll-.58*roll_rate)
+	# On touchdown the first loaded axle can briefly carry the whole impact.
+	# Follow the four-patch grade with a critically damped response instead
+	# of feeding that impulse straight into body rotation.
+	var damping:=smoothstep(0.,.24,damping_time)
+	if damping>0. and air<.06:
+		var target_rate:=clampf(8.*(atan(grade_slope)-pitch),-1.05,1.05)
+		pitch_rate=lerpf(pitch_rate,target_rate,damping*(1.-exp(-dt*36.)))
+		var limit:=lerpf(4.,1.15,damping)
+		pitch_rate=clampf(pitch_rate,-limit,limit)
+		roll_rate=lerpf(roll_rate,clampf(8.*(atan(bank_slope)-roll),-1.,1.),damping*(1.-exp(-dt*28.)))
 	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
 	roll=clampf(roll+dt*roll_rate,-.42,.42)
 	var drag:=((.00070 if freeride else .0012)*1360./m+.00018)*v*v+.23
@@ -252,6 +273,9 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	# progressively, leaving the short hops used for flow untouched.
 	var settle:=smoothstep(.65,1.65,air)*(24.+2.15*maxf(0.,w+.35*v))
 	w+=dt*(lift-9.81-downforce-settle)
+	if damping>0. and lift>.05:
+		var ground_speed:=grade_slope*(v*cs+u*sn)+bank_slope*lateral
+		w=lerpf(w,minf(w,ground_speed+.85),damping)
 	y+=w*dt
 	x+=dt*u
 	d+=dt*v
@@ -303,6 +327,7 @@ func drive(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	roll_rate=0.
 	air=0.
 	landing=0.
+	damping_time=0.
 	drift=0.
 	rear_grip_factor=1.
 	travel.fill(0.)

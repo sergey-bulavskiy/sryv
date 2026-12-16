@@ -157,7 +157,7 @@ def section(y):
     wrap=-.24*ease((y-1.79)/.62)+.134*ease((-y-1.75)/.446)
     def roof(f):
         hood=ease((y-1.04)/.28)*ease((2.38-y)/.33)
-        scallop=.018*hood*exp(-((f-.72)/.173)**2)
+        scallop=.037*hood*exp(-((f-.704)/.235)**2)
         return x*f,y-rake*f*f+wrap*(x*f/w)**3,c+(h-c)*(.81*f*f+.19*f**4)-scallop
     # Blend the hood and both inner wing patches into a single arc,
     # matching the hood tangent at x and flattening at the crest.
@@ -255,26 +255,30 @@ def fascia(e,t,z,d=.01):
     return bumper(e,t,z,d)
 
 for s in (-1,1):
-    # Recessed mouth with wraparound corner vanes and splitter.
+    # Two radiator apertures around a narrow, deep centre tunnel.
     def mouth(u,v,d):
-        t=.089+.807*u-.055*v+.012*sin(pi*v)
-        z=.156+.206*v+.036*u**3-.022*(1-u)*v
+        t=.123+.047*(1-v)+(.785-.082*v)*u-.054*(2*v-1)**6*u**5
+        z=.14+.218*v+.047*u**3-.018*(1-u)*v-.021*(2*v-1)*u**8
         return fascia(1,s*t,z,d)
-    surface(K,[[mouth(u,v,.013) for u in span(0,1,38)] for v in span(0,1,12)],(0,1,0))
-    for k in (0,1):
-        tube(C,[mouth(u,k,.019) for u in span(0,1,35)],.012)
-    for k in (.19,.37,.55,.73):
-        tube(C,[mouth(u,k,.016) for u in span(.025,.96,27)],.005)
-    for off in (.61,.9):
-        surface(P,[[mouth(off-.124*v+u,v,.023+.011*sin(v*pi)) for u in (-.021,.021)]
-                   for v in span(0,1,12)],(0,1,0))
+    surface(K,[[mouth(u,v,.013) for u in span(0,1,44)] for v in span(0,1,16)],(0,1,0))
+    for j in range(2):
+        for i in range(-9,33):
+            line=[mouth((i+(v if j else 1-v)*10)/32,v,.016) for v in span(.01,.99,32)
+                  if 0<(i+(v if j else 1-v)*10)<32]
+            if len(line)>1:tube(C,line,.0019,4)
+        tube(P,[mouth(u,j,.021) for u in span(0,1,40)],.011,10)
+        tube(P,[mouth(j,v,.02) for v in span(0,1,24)],.013,10)
+    surface(K,[[fascia(1,s*(.138-.05*v)*u,.14+.2*v,.012) for u in span(0,1,12)]
+               for v in span(0,1,12)],(0,1,0))
+    for z in (.164,.202):
+        tube(C,[fascia(1,s*u,z,.018) for u in span(0,.122,10)],.008)
     # Headlamp beds follow the rolled shoulder instead of facing dead ahead.
     def lamp(v,f,d):
-        y=2.325-.51*v
-        a=.03+.91*v
+        y=2.29-.675*v
+        a=.095+.9*v
         # Across the crest: the inner edge follows the hood, the outer edge
         # turns down onto the fender so both lamps read in three-quarter view.
-        t=-.108+.138*v+(.115-.044*v)*sin(pi*a)**.55*(2*f-1)
+        t=-.113+.146*ease(v**.66)+(.111-.076*v)*sin(pi*a)**.34*(2*f-1)
         patches=section(y)
         c,x,h,l,b,u,g,w=profile(stations,y)
         if t<l-u:
@@ -285,12 +289,18 @@ for s in (-1,1):
             from math import asin
             px,b,z=patches[3](2*asin(min(.999,t/(w-u)))/pi)
         return s*px,b+.28*d,z+d
-    for material,d,start,end in [(K,.006,0,1),(A,.008,.075,.94),(B,.01,.095,.903),(H,.014,.134,.227)]:
-        surface(material,[[lamp(v,u,d) for u in span(start,end,7)]
-                          for v in span(.015,.982,64)],(s,1,1))
-    for j in range(3):
-        surface(H,[[lamp(v,u,.015) for u in span(.32,.815,6)]
-                   for v in span(.186+j*.155,.267+j*.155,4)],(s,1,1))
+    for material,d,start,end in [(K,.006,0,1),(A,.008,.046,.968),(B,.01,.078,.933)]:
+        surface(material,[[lamp(v,u,d) for u in span(start,end,18)]
+                          for v in span(.0,1,70)],(s,1,1))
+    # Recessed projector lenses and the individual diodes up each wing.
+    for v0,f0,width,length in [(.225,.52,.294,.098),(.083,.54,.243,.058)]:
+        for m,ri,ro,d0,d1 in [(S,.86,1,.021,.014),(A,.7,.86,.016,.021),
+                              (B,.02,.7,.033,.016),(H,.001,.34,.036,.032)]:
+            surface(m,[[lamp(v0+length*r*sin(a),f0+width*r*cos(a),d0+(d1-d0)*(r-ri)/(ro-ri))
+                        for a in span(0,2*pi,36)[:-1]] for r in span(ri,ro,4)],(s,1,1),True,True)
+    for v in span(.362,.881,11):
+        for m,w,h,d in [(A,.237,.018,.014),(H,.154,.011,.018)]:
+            surface(m,[[lamp(v+h*j,.49+w*u,d) for u in span(-1,1,6)] for j in (-1,1)],(s,1,1))
     # Panel cut lines return into the shoulder and lower sill.
     tube(K,[side(s,section(y)[0](.87-.18*(y-1.08))) for y in span(1.075,2.26,65)],.003)
     tube(K,[side(s,section(2.26)[0](t)) for t in span(0,.658,40)],.003)
@@ -312,43 +322,51 @@ for s in (-1,1):
     oval(B,(s*.923,.603,.91),(.1154,.069,.042),24,10,.74)
     oval(P,(s*.923,.611,.934),(.115,.062,.032),24,10,.84)
     oval(A,(s*.923,.547,.916),(.097,.009,.031),20,8,.69)
-    # Deep rear inset between the arches, split LED blades and diffuser.
-    def rear_face(t,z,d):
-        # Sweep the lamp tips up and return them round the rear haunch.
-        if z>.46:
-            h=.607+.064*t*t
-            size=.56+.44*ease((t-.23)/.25)-.51*ease((t-.67)/.33)
-            return fascia(-1,s*t,h+(z-.607)*size,d)
-        return fascia(-1,s*t,z+.076*t**3,d)
-    for material,a,b,d,lo,hi in [(B,.492,.718,.009,0,.99),(K,.509,.7,.013,0,.975),
-                                  (C,.123,.349,.013,0,.959)]:
-        surface(material,[[rear_face(t,z,d) for t in span(lo,hi,48)]
-                          for z in span(a,b,8)],(0,-1,0))
-    def blade(u,v,d):
-        t=.254+.71*u
-        h=.606+.039*u
-        height=.007+.069*sin(pi*u)**.65
-        return rear_face(t,h+height*v,d)
-    for material,d,lo,hi in [(D,.018,-1,1),(R,.022,.46,.86),(R,.022,-.81,-.58)]:
-        surface(material,[[blade(u,v,d) for u in span(0,1,44)]
-                          for v in span(lo,hi,5)],(0,-1,0))
-    for j in range(3):
-        u=.56+.105*j
-        surface(R,[[blade(u+.074*v+du,v,.023) for du in (0,.044)]
-                   for v in span(-.42,.27,5)],(0,-1,0))
-    for j in range(5):
-        tube(C,[rear_face(t,.524+j*.026,.017) for t in span(.003,.242,10)],.006)
-    tube(C,[rear_face(t,.35,.017) for t in span(0,.957,48)],.009)
-    for t in (.129,.301,.538):
-        x,y,z=rear_face(t,.18,.012)
-        surface(C,[[(x+dx,y+dy,h) for dy,h in [(0,.106),(.012,.267),(.22,.193),(.367,.105)]]
-                   for dx in (-.007,.007)],(0,-1,0),False,True)
-    p=Vector(rear_face(.793,.246,.024))
-    oval(K,p,(.091,.02,.068),28,10,.75)
-    tube(A,[p+Vector((.09*cos(a),-.015,.068*sin(a))) for a in span(0,2*pi,32)],.008)
-    # Recess between the two exhaust outlets.
-    surface(K,[[rear_face(t,z,.019) for t in span(0,.29,12)]
-               for z in span(.204,.327,7)],(0,-1,0))
+    # Upper tunnels taper into the circular rear lamp pockets.
+    def vent(u,v,d):
+        t=.38+.472*u+.108*(1-v)**2+.03*v**5*(1-u)
+        z=.617+.126*v+.014*u-.033*u*(1-v)
+        return fascia(-1,s*t,z,d)
+    for m,lo,hi,d in [(C,0,1,.013),(K,.22,.93,.018)]:
+        surface(m,[[vent(u,v,d) for u in span(0,1,32)] for v in span(lo,hi,12)],(0,-1,0))
+    tube(P,[vent(u,1,.02) for u in span(0,1,36)],.009,10)
+    # Centre vent beneath the integrated spoiler and a folded bumper edge.
+    def slot(u,v,d):
+        return fascia(-1,s*u*(.40-.068*v),.565+.058*v-.011*u*u,d)
+    surface(K,[[slot(u,v,.01) for u in span(0,1,22)] for v in span(0,1,5)],(0,-1,0))
+    tube(B,[slot(u,0,.014) for u in span(0,1,24)],.009)
+    tube(R,[fascia(-1,s*u,.778,.01) for u in span(0,.235,20)],.005)
+    tube(K,[fascia(-1,s*u,.52+.039*u**3,.004) for u in span(0,.985,48)],.003)
+    # Engine cover shut line, louvres on each buttress and glass surround.
+    tube(K,[side(s,section(y)[0](1)) for y in span(-2.086,-.596,92)],.003)
+    tube(K,[side(s,section(-2.086)[0](u)) for u in span(0,1,32)],.003)
+    def louvre(y,u):
+        return Vector(side(s,section(y)[1](u)))+Vector((0,0,.003))
+    for y0 in (-1.605,-1.682,-1.759,-1.836):
+        surface(B,[[louvre(y,u) for u in span(.08,.81,12)]
+                   for y in span(y0,y0+.042,5)],(0,0,1))
+        tube(C,[louvre(y0+.04,u) for u in span(.08,.81,14)],.005)
+    def valance(t,v,d):
+        top=.238+.14*ease((t-.358)/.108)-.028*t-.113*ease((t-.815)/.168)
+        return fascia(-1,s*t,.119+v*(top-.119),d)
+    surface(C,[[valance(t,v,.014) for t in span(0,.979,84)]
+               for v in span(0,1,14)],(0,-1,0))
+    tube(P,[valance(t,1,.021) for t in span(.4,.978,45)],.012)
+    for t in (.115,.292,.467,.784):
+        x,y,z=valance(t,.22,.021)
+        surface(C,[[(x+dx,y+dy,h) for dx,h in [(-w,.091),(w,.091),(w,top),(-w,top)]]
+                   for dy,w,top in [(-.026,.0002,.19),(-.015,.009,.21),(.25,.009,.177),(.38,.001,.095)]],
+                (0,0,-1),False,True)
+    for i in range(2):
+        for j in range(4):
+            oval(D,fascia(-1,s*(.014+.027*i),.138+j*.025,.024),(.007,.009,.007),8,4)
+    # Ribbed induction plenums visible beneath the engine cover.
+    oval(B,(s*.229,-1.21,.679),(.285,.507,.111),24,10,.42)
+    oval(P,(s*.165,-1.211,.787),(.099,.303,.043),28,10,.5)
+    for dx in (-.038,0,.038):
+        tube(A,[(s*(.165+dx),y,.83) for y in span(-1.444,-.988,14)],.005)
+    for y in span(-1.403,-.999,5):
+        tube(A,[(s*x,y,z) for x,z in [(.203,.759),(.276,.801),(.326,.8),(.358,.761)]],.018,12)
     # Side bolster, seat and deep cockpit under the transparent canopy.
     oval(L,(s*.36,-.24,.61),(.235,.12,.333),16,10,.44)
     oval(B,(s*.36,-.26,.94),(.128,.08,.102),16,10,.54)
@@ -368,14 +386,39 @@ for obj in bpy.context.scene.objects:
         x,y,z=v.co
         a=ease((abs(y)-1.77)/.415)
         if y<0:
+            # Sculpt the sockets, deck lip and belt crease across all trim.
+            v.co.z+=a*.025*ease((z-.725)/.078)*ease((-y-2.038)/.091)
+            r=sqrt((abs(x)-.663)**2+(z-.68)**2)
+            v.co.y+=a*(.109*ease((.166-r)/.057)+.029*exp(-((z-.533)/.049)**2))
+            v.co.z+=a*.043*ease((z-.769)/.082)*ease((abs(x)-.32)/.31)
             # Roll the outer corners forward and form a lip above the lamps.
             corner=max(0,(abs(x)-.53)/.36)
             v.co.y+=a*(.108*corner**2-.019*ease((z-.699)/.078)*ease((.866-z)/.067))
             v.co.y+=a*(.129*ease((.517-z)/.41)+.034*ease((z-.721)/.101))
         else:
             v.co.y-=a*(.043*ease((.377-z)/.148)-.015*ease((.207-z)/.102))
-        v.co.y+=.023*ease((-y-1.8)/.382)-.005*ease((y-1.8)/.58)
+        v.co.y+=.02816*ease((-y-1.8)/.382)-.005*ease((y-1.8)/.58)
     obj.data.update()
+
+# Turned parts retain circular sections even on a deeply curved fascia.
+for s in (-1,1):
+    def bezel(m,x,y,z,profile_points):
+        surface(m,[[(s*(x+r*cos(a)),y+d+.31*r*cos(a),z+r*sin(a))
+                    for a in span(0,2*pi,72)[:-1]] for r,d in profile_points],(0,-1,0),True,True)
+    for material,profile_points in [
+        (P,[(.154,.127),(.144,.066),(.135,.019),(.124,.002),(.118,.006),(.116,.023)]),
+        (K,[(.116,.023),(.112,.048),(.001,.048)]),
+        (D,[(.109,.037),(.105,.022),(.096,.015),(.064,.017),(.054,.03)]),
+        (R,[(.098,.017),(.095,.012),(.085,.012),(.081,.016)]),
+        (A,[(.057,.029),(.054,.024),(.051,.026)]),
+        (B,[(.051,.026),(.043,.027),(.001,.022)])]:
+        bezel(material,.663,-2.119,.68,profile_points)
+    for material,profile_points in [
+        (K,[(.097,.098),(.093,.017),(.001,.017)]),
+        (A,[(.079,.066),(.077,-.002),(.071,-.004),(.065,.012)]),
+        (S,[(.077,-.002),(.074,-.005),(.071,-.004)])]:
+        bezel(material,.438,-2.107,.277,profile_points)
+flush('Optics')
 
 for s,lr in [(-1,'L'),(1,'R')]:
     for y,fr in [(1.325,'F'),(-1.325,'R')]:
@@ -417,7 +460,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-folder=Path(__file__).resolve().parents[1]/'builds/models-0.14'
+folder=Path(__file__).resolve().parents[1]/'builds/models-0.15'
 folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder/'Iskra.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'assets/Iskra.glb'),

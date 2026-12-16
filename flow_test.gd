@@ -85,6 +85,26 @@ func check_momentum()->bool:
 				if car.flow_speed!=0. or car.v>=82.:return false
 	return true
 
+# Both axles can strike first. Measure overshoot beyond the grade rather
+# than counting the initial tilt itself as rebound.
+func check_rebound()->bool:
+	for model in 3:
+		for angle in [-20.,-12.,0.,12.,20.]:
+			for impact in [4.,9.,16.]:
+				var a:=Ramp.new(0,model)
+				var slope:=atan(a.grade)
+				a.air=.57
+				a.pitch=slope+deg_to_rad(angle)
+				a.v=50.
+				a.y=.69+absf(sin(a.pitch)-sin(slope))*a.BASE[model]
+				a.w=a.grade*a.v-impact
+				for f in 100:
+					a.tick(DT,0.,0.,0.,false)
+					if (slope-a.pitch)*signf(angle)>deg_to_rad(3.):return false
+					if f>25 and a.y-a.h(a.x,a.d)>.77:return false
+					if f>65 and absf(a.pitch-slope)>deg_to_rad(2.):return false
+	return true
+
 func check_controls()->bool:
 	var right:=Ramp.new()
 	var left:=Ramp.new()
@@ -94,8 +114,8 @@ func check_controls()->bool:
 	for i in 60:
 		right.tick(DT,1.,0.,1.,false)
 		left.tick(DT,0.,1.,-1.,false)
-	return right.pitch<-.32 and left.pitch>-.26 and right.roll<-.03 and left.roll>.03 \
-		and right.yaw>.03 and left.yaw<-.03 and right.u==0. and left.u==0. \
+	return right.pitch<-.43 and left.pitch>-.15 and right.roll<-.03 and left.roll>.03 \
+		and right.yaw>.08 and left.yaw<-.08 and right.u==0. and left.u==0. \
 		and right.v==left.v and right.w==left.w
 
 func _init():
@@ -104,6 +124,9 @@ func _init():
 		quit(1)
 	elif not check_momentum():
 		printerr("Flow momentum checks failed")
+		quit(1)
+	elif not check_rebound():
+		printerr("Suspension rebound failed")
 		quit(1)
 	elif not check_controls():
 		printerr("Air control checks failed")

@@ -4,6 +4,8 @@ const MODELS=[preload("res://assets/Iskra.glb"),preload("res://assets/Titan.glb"
 var radius:float
 var hubs:Array[Node3D]=[]
 var wheels:Array[Node3D]=[]
+const TAIL_ENERGY=.82
+const STOP_ENERGY=6.4
 var brake_light:StandardMaterial3D
 var materials:Dictionary={}
 var ice:=StandardMaterial3D.new()
@@ -20,13 +22,18 @@ func finish_material(original:StandardMaterial3D,kind:int)->Material:
 	var mat:StandardMaterial3D=original.duplicate()
 	materials[original]=mat
 	match original.resource_name:
+		"Lens","Projector":
+			# Preserve the dark housing under a smooth, reflective outer lens.
+			mat.clearcoat_enabled=true
+			mat.clearcoat=.82
+			mat.clearcoat_roughness=.1
 		"Matrix","DRL":
-			mat.emission_energy_multiplier=1.6
+			mat.emission_energy_multiplier=1.15
 		"BrakeLight":
 			brake_light=mat
 			mat.emission_enabled=true
 			mat.emission=Color("ff0910")
-			mat.emission_energy_multiplier=1.5
+			mat.emission_energy_multiplier=TAIL_ENERGY
 	return mat
 
 func build(kind,ghost:=false):
@@ -68,7 +75,7 @@ func update_pose(a,brake,dt):
 	position=Vector3(a.x,a.y,-a.d)
 	rotation=Vector3(a.pitch,-a.yaw,a.roll)
 	position.y+=minf(.17,.69*(1./maxf(.75,basis.y.y)-1.))*(1.-smoothstep(.0,.2,a.air))
-	if brake_light:brake_light.emission_energy_multiplier=7. if brake else 1.5
+	if brake_light:brake_light.emission_energy_multiplier=STOP_ENERGY if brake else TAIL_ENERGY
 	for i in 4:
 		hubs[i].position.y=radius-.69+a.travel[i]
 		# The mesh and the suspension use different track widths. Seat each

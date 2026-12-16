@@ -9,11 +9,20 @@ func _initialize():run.call_deferred()
 func check_proportions(car,kind:int):
 	# Measure the actual imported vertices, including both mirrors, in vehicle space.
 	var bounds:=AABB()
+	var lamps:={"front":[false,false],"rear":[false,false]}
 	for obj in car.find_children("*","MeshInstance3D",true,false):
 		var local:Transform3D=car.global_transform.affine_inverse()*obj.global_transform
 		for i in obj.mesh.get_surface_count():
+			var material=obj.mesh.surface_get_material(i)
+			var lamp=""
+			if material.resource_name in ["Matrix","DRL"]:lamp="front"
+			elif material.resource_name=="BrakeLight":lamp="rear"
 			for point in obj.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
-				bounds=bounds.expand(local*point)
+				var p:Vector3=local*point
+				bounds=bounds.expand(p)
+				if lamp!="" and absf(p.x)>.46 and (p.z if lamp=="rear" else -p.z)>1.5:
+					lamps[lamp][int(p.x>0.)]=true
+	for pair in lamps.values():assert(pair[0] and pair[1])
 	var expected:Vector3=[Vector3(2.077,1.206,4.605),Vector3(2.209,1.821,4.949),Vector3(1.994,1.269,4.456)][kind]
 	print("Model ",kind," dimensions ",bounds.size," floor ",bounds.position.y)
 	assert(bounds.size.distance_to(expected)<.006)
@@ -74,7 +83,14 @@ func run():
 			assert(absf(node.car.radius-[.36066,.405,.345][node.c])<.001)
 			var base:float=node.car.hubs[2].position.z-node.car.hubs[0].position.z
 			assert(absf(base-[2.650,2.997,2.484][node.c])<.002)
-			if open_mode:check_proportions(node.car,node.c)
+			if open_mode:
+				check_proportions(node.car,node.c)
+				var tail:float=node.car.brake_light.emission_energy_multiplier
+				node.car.update_pose(node.a,true,0.)
+				assert(node.car.brake_light.emission_energy_multiplier>tail*3.)
+				node.car.update_pose(node.a,false,0.)
+				assert(is_equal_approx(node.car.brake_light.emission_energy_multiplier,tail))
+				node.show_preview()
 			assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
 			assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
 			assert(node.camera.environment==node.studio and not node.world.visible)

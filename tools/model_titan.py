@@ -198,7 +198,7 @@ for s in (-1,1):
             grid(B,1,9,lambda u,v:(mix(foot(0,v)[0],s*.62,u),*foot(0,v)[1:]),s*t>0)
     grid(T,44,10,lambda u,v:side(2.045*u-1.0225,mix(rails(2.045*u-1.0225)[3],.344+.049*(1-u)**3,v),s,.006),s<0)
     sweep(M,[side(y,.319+.018*y*y-.022*y,s,.013) for y in samples(-1.025,1.025,42)],.009)
-box(B,(0,0,.259),(1.43,4.32,.081),.035)
+box(B,(0,0,.259),(1.43,3.98,.081),.035)
 
 
 def ends(v):
@@ -239,7 +239,7 @@ def hood(x,t):
     return x*w,y+.13*(1-x*x)*(1-t),h+crown(y,x)
 
 
-grid(P,56,30,lambda u,v: roof(2*u-1,v))
+grid(K,56,30,lambda u,v: roof(2*u-1,v))
 for a,b in [(.085,.454),(.467,.921)]:
     grid(V,36,14,lambda u,v:Vector(roof((2*u-1)*.84,mix(a,b,v)))+Vector((0,0,.004)))
 grid(P,80,40,lambda u,v:hood(2*u-1,v))
@@ -259,13 +259,13 @@ for s in (-1,1):
         b = .958-.045*max(0,1-v*6)**2-.048*max(0,5*v-4)**2
         return cabin(mix(a,b,u),.042+.84*v,s,offset)
     grid(G,40,22,lambda u,v:window(u,v),s<0)
-    for a,b,m in [(0,.75,P),(.75,1,K)]:
+    for a,b,m in [(0,.75,K),(.75,1,K)]:
         for i in (0,1):
             def pillar(u,v):
                 p = Vector(cabin(i,.042+.84*v,s))
                 return p.lerp(Vector(window(i,v)),mix(a,b,u))
             grid(m,6,22,pillar, (s<0) != bool(i))
-    for a,b,m in [(0,.042,K),(.882,.936,K),(.936,1,P)]:
+    for a,b,m in [(0,.042,K),(.882,.936,K),(.936,1,K)]:
         grid(m,48,3,lambda u,v:cabin(u,mix(a,b,v),s),s<0)
     for y0,y1,w in [(-1.156,-1.23,.045),(-.157,-.235,.118)]:
         def upright(u,v):
@@ -281,12 +281,17 @@ for s in (-1,1):
         sweep(M,[window(u,v,.006) for v in samples(0,1,28)],.007)
     for i in [0,1]:
         sweep(K,[cabin(i,v,s) for v in samples(0,1,32)],.004)
-    for a,b,c,d,m in [(-1,-.923,0,1,P),(.923,1,0,1,P),(-.923,-.89,0,1,K),
+    for a,b,c,d,m in [(-1,-.923,0,1,K),(.923,1,0,1,K),(-.923,-.89,0,1,K),
                       (.89,.923,0,1,K),(-.89,.89,0,.092,K),(-.89,.89,.928,1,K),
                       (-.89,.89,.092,.928,G)]:
         grid(m,42 if b-a>1 else 4,18,lambda u,v:screen(mix(a,b,u),mix(c,d,v),s),s>0)
-    sweep(T,[roof(.887*s,i/22) for i in range(23)],.018)
-    sweep(M,[Vector(roof(.887*s,i/22))+Vector((.008*s,0,.013)) for i in range(23)],.008)
+    # Flush trims, black pillars and the two blades behind each front arch.
+    for j in range(2):
+        def blade(u,v):
+            y = .603+.129*j+u*(.29-.13*j)+.041*(1-v)
+            return side(y,belt(y)-.137-.059*j+.053*v,s,.006)
+        grid(K,16,5,blade,s<0)
+        sweep(M,[blade(u,.13) for u in samples(.08,.98,14)],.003)
     for y0,y1,y2 in [(-1.156,-1.035,-.899),(-.157,-.139,-.166),(.915,.901,.869)]:
         sweep(B,[side(mix(y0,y1,t),mix(belt(y0),.82,t),s,.001) for t in samples(0,1,32)]+
               [side(mix(y1,y2,t),mix(.82,.325,t),s,.001) for t in samples(0,1,35)[1:]],.0033)
@@ -327,11 +332,11 @@ def wing(u,v):
     return .761*x,-1.573-.367*v+.048*x*x,1.687+.074*(1-x*x)-.045*v**1.5
 
 
-grid(P,44,6,wing)
+grid(K,44,6,wing)
 grid(T,44,6,lambda u,v:Vector(wing(u,v))-Vector((0,0,.039)))
 for i in [0,1]:
-    grid(P,44,1,lambda u,v:Vector(wing(u,i))-Vector((0,0,.039*v)),i==1)
-    grid(P,8,1,lambda u,v:Vector(wing(i,u))-Vector((0,0,.039*v)),i==0)
+    grid(K,44,1,lambda u,v:Vector(wing(u,i))-Vector((0,0,.039*v)),i==1)
+    grid(K,8,1,lambda u,v:Vector(wing(i,u))-Vector((0,0,.039*v)),i==0)
 sweep(R,[Vector(wing(u,1))-Vector((0,.004,.026)) for u in samples(.256,.744,22)],.008)
 
 # Fascia coordinate q follows the face, wraps the quarter-round corner and
@@ -342,10 +347,10 @@ for end in (-1,1):
     h = belt(y)
     floor = rails(y)[3]
 
-    z_offset = 0
+
 
     def nose(q,z,o=0):
-        z += z_offset
+
         s = 1 if q>=0 else -1
         q = abs(q)
         if q>=1.15:
@@ -354,22 +359,22 @@ for end in (-1,1):
         k = min(1,q/.639)
         a = max(0,(q-.639)/.511)*pi/2
         if end>0:
-            depth = spline(z,[(.20,.141),(.292,.236),(.365,.291),(.485,.33),
-                              (.628,.305),(.71,.301),(.83,.292),(.969,.282),(h,.245)])[0]
-            # Form the grille pocket in the bumper itself. Keep the brow
-            # and chin proud of the slats, with a soft return at each end.
-            def ramp(t):
+            depth = spline(z,[(.20,.135),(.292,.29),(.345,.339),(.398,.328),
+                              (.48,.325),(.55,.335),(.64,.328),(.74,.318),(.83,.314),
+                              (.863,.298),(.927,.291),(1.008,.295),(1.038,.302),(h,.28)])[0]
+        else:
+            depth = spline(z,[(.20,.109),(.312,.21),(.422,.278),(.53,.323),
+                              (.562,.346),(.61,.338),(.657,.304),(.697,.3),
+                              (.951,.314),(1.032,.332),(1.07,.33),(1.112,.294),
+                              (1.145,.289),(1.24,.281),(1.257,.289),(h,.216)])[0]
+            # Stamp a trapezoidal plate well into the lower gate.
+            def ease(t):
                 t = min(1,max(0,t))
                 return t*t*(3-2*t)
-            depth -= .031*ramp((z-.68)/.081)*ramp((1.011-z)/.067)*ramp((.62-q)/.117)
-        else:
-            depth = spline(z,[(.20,.112),(.312,.241),(.422,.294),(.535,.334),
-                              (.617,.307),(.702,.266),(.812,.261),(.97,.29),
-                              (1.048,.271),(1.14,.263),(1.19,.274),(h,.207)])[0]
-            # Recess the number plate between the shoulders of the tailgate.
-            depth += .027*bell((z-.762)/.124)*(1-bell(q/.348))
+            depth -= .063*ease((.866-z)/.044)*ease((z-.57)/.075)*ease((.497-q+.62*(.795-z))/.062)
+            depth += .015*bell((q-.795)/.088)*bell((z-.865)/.225)
         x = .639*k+(width_at_z-.639+o)*sin(a)
-        return s*x,end*(E+(depth-.091*k*k+o)*cos(a)),z
+        return s*x,end*(E+(depth-.0095-.091*k*k+o)*cos(a)),z
 
     def trace(mat,path,r,o):
         pts = []
@@ -385,18 +390,16 @@ for end in (-1,1):
         edges = list(zip(outline,outline[1:]+outline[:1]))
         reverse = end*sum(x*t-z*q for (x,z),(q,t) in edges)<0
         for (x,z),(q,t) in edges:
-            grid(mat,max(2,int(abs(x-q)*36)),12 if abs(a)<.01 else 7,
+            grid(mat,max(3,int(abs(x-q)*50)),20 if abs(a)<.01 else 9,
                  lambda u,v:nose(mix(a,mix(x,q,u),v),mix(b,mix(z,t,u),v),o),reverse)
         if rim:
             trace(rim,outline+[outline[0]],.008,o+.002)
 
     def fascia(u,v):
         q = 2.3*u-1.15
-        k = round(v*40)
-        z = mix(floor,radius,k/9) if k<9 else section(y,radius,k-9)
-        return nose(q,z)
+        return nose(q,mix(floor,h,v))
 
-    grid(P,120,40,fascia,end>0)
+    grid(P,164,92,fascia,end>0)
     # The upper return bridges the hood or tailgate to the fascia.
     def cap(u,v):
         q = (u*2-1)*1.15
@@ -410,98 +413,94 @@ for end in (-1,1):
         return r
 
     grid(P,120,10,cap,end<0)
-    if end>0:
+    if end<0:
+        for sign in (-1,1):
+            sweep(B,[cap(.5+sign*.858/2.3,t) for t in samples(0,1,16)],.003)
+    else:
         q = .639+.511*asin((.795*flank(y,h)-.639)/(flank(y,h)-.639))*2/pi
         for sign in (-1,1):
             sweep(B,[cap(.5+sign*q/2.3,t) for t in samples(0,1,12)],.003)
-    grid(T,114,10,lambda u,v:nose(u*2.3-1.15,floor+(.084+.129*sin(pi*u)**2)*v,.006),end>0)
-    trace(M,[(-1.15,floor+.052),(-.78,floor+.048),(-.52,floor+.024),
-             (.52,floor+.024),(.78,floor+.048),(1.15,floor+.052)],.011,.019)
     grid(B,66,2,lambda u,v:Vector(nose(2.3*u-1.15,floor)).lerp(Vector((1.81*u-.905,y,floor)),v),end<0)
+    grid(T,128,8,lambda u,v:nose(2.3*u-1.15,floor+(.072+(.13 if end<0 else 0)*sin(pi*u)**2)*v,.003),end>0)
     for s in (-1,1):
         def corner(u,v):
             yy = E-(E-half_base-.465)*u
             return side(end*yy,rails(end*yy)[3]+.084*v,s,.006)
         grid(T,14,5,corner,s*end>0)
     if end>0:
-        grille = [(-.568,.944),(-.518,.975),(.518,.975),(.568,.944),(.504,.757),
-                  (.444,.729),(-.444,.729),(-.504,.757)]
-        panel(K,grille,.006,T)
-        for i in range(-13,14):
-            x = i*.037
-            trace(T,[(x,.749),(x,.956)],.004,.01)
-        for i in range(5):
-            z = .756+i*.048
-            a = .481+i*.016
-            trace(T,[(-a,z),(0,z-.009),(a,z)],.007,.014)
-            trace(M,[(-a,z+.007),(0,z-.002),(a,z+.007)],.0025,.02)
-        trace(M,grille+[grille[0]],.005,.014)
-        trace(C,[(-.095,.886),(0,.835),(.095,.886)],.011,.026)
-        trace(M,[(-.061,.845),(0,.811),(.061,.845)],.005,.024)
-        panel(B,[(-.604,.385),(-.495,.621),(.495,.621),(.604,.385),(.54,.363),(-.54,.363)],.008,T)
-        for z in (.397,.448,.499,.55,.601):
-            a=.57-.41*(z-.397)
-            trace(T,[(-a,z),(0,z-.008),(a,z)],.006,.011)
+        # Three horizontal apertures, each with offset courses of grille bars.
+        for bottom,top,lo,hi,rows in [(.865,1.017,.481,.554,4),(.612,.754,.563,.674,4),
+                                      (.342,.485,.704,.568,4)]:
+            panel(B,[(-lo,bottom),(lo,bottom),(hi,top),(-hi,top)],.004,K)
+            for i in range(rows):
+                z = mix(bottom,top,(i+.5)/rows)
+                w = mix(lo,hi,(i+.5)/rows)-.011
+                trace(T,[(-w,z),(w,z)],.005,.011)
+                for k in range(-9,10):
+                    x = (k+.5*(i%2))*.084
+                    if abs(x)+.018<w:
+                        trace(T,[(x-.009,z-.016),(x,z),(x-.009,z+.016)],.004,.012)
+                if bottom>.8:
+                    trace(M,[(-w,z+.004),(w,z+.004)],.0018,.015)
         for s in (-1,1):
             def rim(m,path,o,border=None):
                 panel(m,[(s*x,z) for x,z in path],o,border)
             def arc(m,path,r,o):
                 trace(m,[(s*x,z) for x,z in path],r,o)
-            rim(K,[(.554,.948),(.798,.969),(1.234,.995),(1.114,.909),(.808,.828),(.514,.817)],.009,T)
-            for i in range(3):
-                x = .589+i*.084
-                rim(F,[(x,.861),(x+.065,.865),(x+.065,.918),(x,.913)],.016,M)
-                arc(L,[(x+.013,.888),(x+.049,.89)],.009,.025)
-            arc(L,[(.575,.936),(.791,.95),(1.144,.973),(1.072,.938),(.857,.857),(.556,.842)],.007,.016)
-            arc(W,[(1.123,.949),(1.201,.988)],.004,.022)
-            rim(K,[(.552,.623),(.584,.677),(.948,.699),(1.02,.656),
-                   (.911,.405),(.833,.378),(.676,.385)],.012,T)
+            rim(K,[(.54,1.018),(.92,1.021),(1.23,1.04),(1.064,.954),
+                   (.911,.919),(.497,.897)],.007,T)
             for i in range(4):
-                z = .434+i*.056
-                arc(T,[(.668-.023*i,z),(.896+.017*i,z+.01)],.014,.024)
-            arc(M,[(.596,.657),(.862,.668),(.921,.644),(.835,.421),(.746,.405)],.009,.032)
+                x = .552+i*.082
+                z = .938+.004*i
+                rim(F,[(x,z),(x+.074,z+.002),(x+.068,z+.048),(x,z+.047)],.013)
+                arc(C,[(x+.017,z+.033),(x+.039,z+.012),(x+.057,z+.012)],.004,.017)
+            arc(L,[(.534,.912),(.672,.918)],.007,.019)
+            arc(L,[(.693,.919),(.889,.932),(.977,.95),(1.037,.994)],.007,.019)
+            arc(W,[(1.067,.986),(1.169,1.021)],.003,.014)
+            arc(B,[(.552,1.024),(.93,1.028),(1.233,1.046)],.003,.002)
+            rim(K,[(.606,.665),(.665,.754),(.954,.752),(.986,.711),
+                   (.97,.655),(.762,.655)],.006)
+            rim(K,[(.765,.672),(.974,.678),(.944,.479),(.825,.451),(.773,.483)],.006)
+            rim(T,[(.644,.532),(.702,.572),(.957,.582),(.954,.547)],.013)
+            for j in range(4):
+                arc(T,[(.792,.604+j*.029),(.961,.61+j*.029)],.004,.01)
+            arc(K,[(.729,.374),(.952,.387),(1.072,.41)],.011,.005)
+            arc(B,[(0,1.024),(.55,1.024)],.003,.002)
     else:
-        # Tail lamps sit directly under the rear shoulder.
-        z_offset = .123
-        panel(K,[(-.984,1.049),(0,1.032),(.984,1.049),(.897,.904),(-.897,.904)],.009,T)
-        trace(R,[(-.875,1.022),(0,.996),(.875,1.022)],.008,.022)
-        trace(M,[(-.672,.903),(0,.881),(.672,.903)],.006,.017)
-        trace(C,[(-.078,.971),(0,.938),(.078,.971)],.008,.024)
-        plate = [(-.331,.728),(.331,.728),(.377,.711),(.353,.588),
-                 (.315,.548),(-.315,.548),(-.353,.588),(-.377,.711)]
-        panel(T,plate,.008,K)
-        box(B,(0,-2.476,.758),(.543,.027,.131),.012)
+        # Horizontal rear glass finisher and independent L-shaped optical guides.
+        panel(K,[(-.953,1.242),(.953,1.242),(.913,1.142),(-.913,1.142)],.006)
+        box(K,(0,-2.425,.734),(.552,.064,.145),.011)
         glyphs = [[(.5,1),(.5,0)],[(.5,0),(.5,1)],[(.5,1),(.5,0)],
                   [(0,0),(.47,1),(.53,1),(1,0)],[(0,0),(0,1),(1,0),(1,1)]]
         for k,g in enumerate(glyphs):
             left = -.199+k*.085
-            sweep(C,[(left+.058*x,-2.493,.724+.068*z) for x,z in g],.004)
+            sweep(C,[(left+.058*x,-2.459,.7+.068*z) for x,z in g],.004)
             if k in (0,2):
-                sweep(C,[(left,-2.493,.792),(left+.058,-2.493,.792)],.004)
-        sweep(C,[(.071,-2.491,.748),(.102,-2.491,.748)],.004)
-        trace(M,[(-.68,.229),(-.46,.216),(.46,.216),(.68,.229)],.017,.032)
+                sweep(C,[(left,-2.459,.768),(left+.058,-2.459,.768)],.004)
+        sweep(C,[(.071,-2.459,.724),(.102,-2.459,.724)],.004)
+        panel(K,[(-.823,.516),(-.74,.553),(.74,.553),(.823,.516),
+                 (.757,.34),(-.757,.34)],.006)
         for s in (-1,1):
-            panel(D,[(s*x,z) for x,z in [(.461,1.02),(.9,1.049),(1.32,1.071),
-                                        (1.149,.957),(.848,.914),(.536,.924)]],.013,K)
-            trace(R,[(.447*s,1.01),(.831*s,1.021),(1.272*s,1.057)],.01,.028)
-            trace(R,[(.498*s,.997),(.553*s,.945),(.831*s,.936),(1.13*s,.975)],.008,.028)
-            # Raised light guides follow the corner in fascia coordinates.
-            for i in range(9):
-                x = .579+.054*i
-                z = .956+.037*max(0,(x-.795)/.25)
-                grid(R,3,4,lambda u,v:nose(s*(x+.021*u+.026*v),z+.036*v,.031),s<0)
-            trace(B,[(s*.86,h-z_offset),(s*.816,1.048),(s*.816,.854),
-                     (s*.741,.598),(s*.599,.531),(s*.351,.517),(0,.517)],.003,.003)
-            trace(D,[(.578*s,.458),(.889*s,.469),(1.08*s,.505)],.014,.014)
-            trace(W,[(.65*s,.46),(.88*s,.469),(1.025*s,.495)],.005,.027)
-            panel(T,[(s*x,z) for x,z in [(.469,.385),(.885,.392),(.907,.284),(.525,.278)]],.017)
-            for x in (.608,.753):
-                outline = [(s*(x+a),.33+b) for a,b in [(-.061,.019),(-.044,.034),(.048,.034),
-                          (.062,.022),(.056,-.019),(.041,-.036),(-.05,-.036),(-.061,-.023)]]
-                panel(B,outline,.029)
-                trace(M,outline+[outline[0]],.008,.035)
-            for x in (.156,.306,.441):
-                box(T,(x*s,-2.31,.348),(.017,.259,.102))
+            def arc(m,path,r,o):
+                trace(m,[(s*x,z) for x,z in path],r,o)
+            panel(D,[(s*x,z) for x,z in [(.523,1.235),(.942,1.246),(1.298,1.252),
+                                         (1.163,1.17),(.995,1.144),(.523,1.145)]],.009)
+            arc(R,[(.536,1.222),(.536,1.161),(.83,1.161),(.944,1.167)],.009,.019)
+            for i in range(3):
+                x = .963+.065*i
+                arc(R,[(x,1.165+.008*i),(x+.065,1.226)],.006,.016)
+            arc(B,[(.858,h),(.857,1.245),(.857,1.118),(.836,1.043),
+                   (.789,.747),(.759,.652),(.708,.626),(0,.626)],.003,.002)
+            arc(B,[(.587,.637),(.476,.813),(.432,.845),(0,.845)],.004,.003)
+            arc(D,[(.582,.651),(.901,.651),(1.044,.667)],.012,.006)
+            arc(R,[(.6,.651),(.718,.651)],.004,.017)
+            for x in (.524,.695):
+                outline = [(s*(x+a),.435+b) for a,b in [(-.073,.04),(-.062,.056),
+                           (.05,.056),(.072,.041),(.054,-.052),(-.086,-.052)]]
+                panel(B,outline,.012)
+                trace(M,outline+[outline[0]],.008,.016)
+            for x in (.139,.328):
+                arc(T,[(x,.358),(x,.48)],.009,.013)
 
 for s in (-1,1):
     for axle in (-1,1):
@@ -586,7 +585,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-dest = Path("builds/models-0.14/Titan.blend").resolve()
+dest = Path("builds/models-0.15/Titan.blend").resolve()
 dest.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(dest))
 bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=os.path.abspath('assets/Titan.glb'), export_format='GLB')
