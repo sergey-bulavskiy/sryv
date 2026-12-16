@@ -2,7 +2,10 @@ extends Node3D
 const Sim=preload("motion.gd")
 const Car=preload("car.gd")
 var orbit:=-2.32
-var elevation:=.29
+var elevation:=.22
+var inspecting:=false
+var mirror:=SubViewport.new()
+var reflected_eye:=Camera3D.new()
 var studio:=Environment.new()
 var floor_mesh:=MeshInstance3D.new()
 var zoom:=1.
@@ -58,14 +61,32 @@ func _ready():
 	studio.sky=Sky.new()
 	studio.sky.sky_material=ShaderMaterial.new()
 	studio.sky.sky_material.shader=preload("studio.gdshader")
+	studio.sky.sky_material.set_shader_parameter("panorama",preload("res://assets/snowy_field_2k.hdr"))
 	studio.tonemap_mode=Environment.TONE_MAPPER_ACES
+	studio.sky.radiance_size=Sky.RADIANCE_SIZE_512
+	studio.sky.process_mode=Sky.PROCESS_MODE_QUALITY
+	studio.ssao_radius=.48
+	studio.ssao_intensity=3.
+	studio.ssao_power=1.75
 	studio.ssao_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
 	floor_mesh.mesh=PlaneMesh.new()
 	floor_mesh.mesh.size=Vector2(800.,800.)
 	floor_mesh.material_override=ShaderMaterial.new()
 	floor_mesh.material_override.shader=preload("studio_floor.gdshader")
 	floor_mesh.position.y=150.
+	floor_mesh.layers=2
 	add_child(floor_mesh)
+	mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	mirror.transparent_bg=true
+	add_child(mirror)
+	reflected_eye.cull_mask=1
+	reflected_eye.environment=studio.duplicate()
+	reflected_eye.environment.background_mode=Environment.BG_COLOR
+	reflected_eye.environment.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+	reflected_eye.environment.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+	reflected_eye.environment.ssao_enabled=false
+	mirror.add_child(reflected_eye)
+	floor_mesh.material_override.set_shader_parameter("reflection",mirror.get_texture())
 	add_child(camera)
 	add_child(fx)
 	camera.near=.16
@@ -95,7 +116,7 @@ func _ready():
 	fps.hide()
 	notice=label(490,90,20)
 	inspect_hint=label(507,658,17)
-	inspect_hint.text="ЛКМ   Вращать      •      Колесо   Масштаб      •      F1   Авторы"
+	inspect_hint.text="ЛКМ   Вращать     •     Колесо   Масштаб     •     Пробел   Осмотр     •     F1   Авторы"
 	credits=label(507,35,16)
 	credits.text="Car Concept — Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH\nCC BY 4.0   creativecommons.org/licenses/by/4.0/\ngithub.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept\nАдаптация кузова, материалов, логотипов и колёс для «Срыв»\nSnowy Field — Andreas Mischok, Poly Haven, CC0"
 	credits.hide()
@@ -106,6 +127,11 @@ func _ready():
 	reload_handling(true)
 	economy=settings.get_value("video","eco",false)
 	setup()
+	get_viewport().size_changed.connect(resize_preview)
+func resize_preview():
+	if state==0:
+		apply_render_scale()
+		show_preview()
 func setup():
 	fx.samples.clear()
 	fx.trail.clear_surfaces()
@@ -148,14 +174,33 @@ func show_preview():
 	for wheel in car.hubs:wheel.position.y=car.radius-.69
 	var hub:Vector3=car.hubs[0].position
 	floor_mesh.material_override.set_shader_parameter("axle",Vector2(-hub.x,-hub.z))
-	var distance:float=[10.35,11.8,10.45][c]
-	var center:Vector3=car.position+Vector3.UP*[0.,.16,.025][c]
+	# A longer lens keeps the near and far wheels close in apparent size.
+	var distance:float=[13.85,15.2,13.55][c]
+	var center:Vector3=car.position+Vector3.UP*[-.07,.15,-.045][c]
 	camera.position=center+Vector3(sin(orbit),elevation,cos(orbit)).normalized()*distance*zoom
 	camera.look_at(center)
-	camera.fov=26.
-	camera.rotate_object_local(Vector3.UP,deg_to_rad(8.35))
+	camera.fov=20.
+	if inspecting:
+		camera.fov=14.
+	else:
+		camera.rotate_object_local(Vector3.UP,deg_to_rad(6.48))
 	camera.reset_physics_interpolation()
+	floor_mesh.material_override.set_shader_parameter("polished",not economy)
+	if not economy:
+		# A second camera sees the car from below the floor, excluding the floor itself.
+		mirror.size=Vector2i(get_viewport().get_visible_rect().size*.5).max(Vector2i(2,2))
+		reflected_eye.fov=camera.fov
+		var reflected:Transform3D=camera.transform
+		var flip:=Basis.from_scale(Vector3(1.,-1.,1.))
+		reflected.basis=flip*reflected.basis*flip
+		reflected.origin.y=2.*floor_mesh.position.y-camera.position.y
+		reflected_eye.transform=reflected
+		reflected_eye.reset_physics_interpolation()
+		mirror.render_target_update_mode=SubViewport.UPDATE_ONCE
 func menu():
+	if state!=0:inspecting=false
+	hud.visible=not inspecting
+	apply_render_scale()
 	var leaving_studio:bool=camera.environment==studio and state==1
 	world.visible=state!=0
 	fx.visible=state!=0
@@ -174,7 +219,7 @@ func menu():
 	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
 	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]
 	var pb="—" if not record else "%.2f с"%record
-	info.text=("TAB   /   ФРИРАЙД" if freeride else "TAB   /   НА ВРЕМЯ")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Спуск без финиша" if freeride else "Рекорд   "+pb)
+	info.text=("ФРИРАЙД    /    Tab   К финишу" if freeride else "НА ВРЕМЯ    /    Tab   Фрирайд")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Спуск без финиша" if freeride else "Финиш через %.2f км\nРекорд   %s"%[Sim.LENGTH[t]/1000.,pb])
 	if state==0 and freeride:info.text+="\nN   Новый склон   №%06d"%map_id
 	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n№%06d\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,map_id,a.peak*3.6,a.flight]
 	elif state>=2:info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полете   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
@@ -198,6 +243,11 @@ func _input(e):
 			show_preview()
 	if not e is InputEventKey or not e.pressed or e.echo:return
 	var k=e.physical_keycode
+	if state==0 and (k==KEY_SPACE or (k==KEY_ESCAPE and inspecting)):
+		inspecting=not inspecting
+		menu()
+		show_preview()
+		return
 	if k==KEY_F1 and state==0:credits.visible=not credits.visible
 	if k==KEY_F5:reload_handling()
 	if k==KEY_N and freeride and state==0:
@@ -208,6 +258,7 @@ func _input(e):
 	if k==KEY_F2:
 		economy=not economy
 		apply_quality()
+		if state==0:show_preview()
 		fps.show()
 		settings.set_value("video","eco",economy)
 		settings.save("user://times.cfg")
@@ -268,13 +319,19 @@ func _physics_process(dt):
 			settings.set_value(str("alpine07_",t,c),"path",path)
 			settings.save("user://times.cfg")
 		menu()
+func apply_render_scale():
+	var vp=get_viewport()
+	var scale_factor:=1.
+	if state==0 and RenderingServer.get_current_rendering_method()=="forward_plus":
+		scale_factor=clampf(1920./maxf(1.,vp.size.x),1.,1.5)
+	vp.scaling_3d_scale=.78 if economy else scale_factor
 func apply_quality():
 	var vp=get_viewport()
 	world.env.ssao_enabled=not economy and RenderingServer.get_current_rendering_method()=="forward_plus"
 	vp.msaa_3d=Viewport.MSAA_DISABLED if economy else Viewport.MSAA_4X
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
 		vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED if economy else Viewport.SCREEN_SPACE_AA_FXAA
-	vp.scaling_3d_scale=.78 if economy else 1.
+	apply_render_scale()
 	for node in world.get_children():
 		if node is DirectionalLight3D:
 			node.directional_shadow_max_distance=45. if economy else 88.

@@ -112,198 +112,256 @@ def profile(rows,y):
         return 2*x*z/(x+z) if x*z>0 else 0
     return [a[c]+(b[c]-a[c])*t*t*(3-2*t)+h*t*(1-t)*((1-t)*slope(i,c)-t*slope(i+1,c)) for c in range(1,len(a))]
 
-# y, width, centre deck height, shoulder height
-hull=[(-2.20,.896,.849,.796),(-1.85,.951,.857,.858),
-      (-1.32,.977,.871,.902),(-.58,.91,.852,.845),
-      (.22,.898,.825,.81),(.92,.948,.804,.822),
-      (1.32,.964,.756,.836),(1.72,.941,.696,.776),
-      (2.1,.883,.631,.661),(2.24,.834,.606,.591)]
-def deck(y,t):
-    w,z,h=profile(hull,y)
-    f=abs(t)
-    return (t*w,y-.16*max(0,(abs(y)-1.75)/.49)**2*f**4*(1 if y>0 else -1),
-            z+(h-z)*f**3+.018*f*f+.036*f**8-.054*f**28)
-def arch(y):
-    d=abs(abs(y)-1.27)
-    return .345+sqrt(max(0,.381**2-d*d)) if d<=.38101 else .143
+# Cross sections through the crown and outer shoulder. The planform bends
+# toward the centre as it rolls around the ends of the car.
+from math import exp
+def clamp(t):
+    return min(1,max(0,t))
 
-def flank(y,f):
-    w,v,h=deck(y,1)
-    low=arch(y)
-    hollow=min(1,max(0,(.94-abs(y))*4))
-    x=w+profile([(0,-.041),(.12,-.016),(.25,-.011),(.5,-.002),(.8,.003),(.94,.006),(1,0)],f)[0]
-    x+=.039*(1-f)**3*min(1,max(0,(.59-abs(abs(y)-1.27))*7))
-    x-=hollow*.047*(1-f)*sin(pi*f)**2
-    return x,v,low+(h-low)*f
-ys=span(-2.2,-1.652,12)
-for e in [-1,1]:
-    ys.extend([1.27*e+.381*sin(a) for a in span(-pi/2,pi/2,36)])
-    ys.extend(span(-.888,.888,28) if e==-1 else span(1.652,2.24,15))
-# bottom of wheel openings extends down vertically
+def eased(t):
+    t=clamp(t)
+    return t*t*(3-2*t)
+
+hull=[(-2.20,.948,.801,.792),(-2.17,.958,.839,.83),
+      (-2.09,.973,.86,.852),(-1.81,.983,.84,.891),
+      (-1.36,.992,.851,.924),(-.96,.965,.854,.907),
+      (-.51,.918,.846,.873),(.09,.901,.822,.852),
+      (.59,.919,.782,.848),(1.22,.974,.728,.873),
+      (1.52,.962,.69,.853),(1.78,.945,.637,.789),
+      (2.03,.921,.592,.707),(2.15,.894,.556,.654),
+      (2.187,.881,.523,.605),(2.2,.875,.486,.555)]
 def side(s,p,offset=0):
     return (s*(p[0]+offset),p[1],p[2])
+
+def skin(y,t):
+    w,z,h=profile(hull,y)
+    a=abs(t)
+    q=clamp((abs(y)-1.69)/.51)
+    x=w*t*(1-.086*q**2*a**3)
+    v=y-(.148 if y>0 else -.148)*a**3*q**2
+    ramp=eased((a-.49)/.415)
+    hood=eased((y-.78)/.42)*eased((2.19-y)/.4)
+    z+= (h-z)*ramp-.019*a*a-.068*a**29
+    z+=hood*(.021*exp(-((a-.48-.105*(1.55-y))/.052)**2)-.026*exp(-((a-.669)/.103)**2))
+    return x,v,z
+
+def opening(y):
+    d=abs(abs(y)-1.27)
+    return .345+sqrt(max(0,.381**2-d*d)) if d<=.38101 else .135
+
+def bodyside(y,z):
+    w,v,h=skin(y,1)
+    q=clamp((abs(y)-1.69)/.51)
+    r=sqrt((abs(y)-1.27)**2+max(0,z-.345)**2)
+    d=h-z
+    sill=eased((z-.14)/.24)
+    scoop=exp(-((y+.31)/.695)**4)*exp(-((z-.34-.12*y)/.143)**2)
+    x=w-.048*(1-sill)-.026*eased(d/.21)+.007*exp(-((d-.038)/.014)**2)
+    x+=.023*eased((.458-r)/.057)-.054*scoop
+    x-=.019*q*(1-sill)
+    x+=.012*exp(-((z-.215)/.032)**2)*eased((.97-abs(y))/.35)
+    return x,v,z
+
+def flank(y,f):
+    low=opening(y)
+    return bodyside(y,low+(skin(y,1)[2]-low)*f)
+
+arcs=[[e*1.27+.381*sin(a) for a in span(-pi/2,pi/2,42)] for e in (-1,1)]
+runs=[span(-2.2,-1.651,30),span(-.889,.889,54),span(1.651,2.2,32)]
+ys=runs[0][:-1]+arcs[0][:-1]+runs[1][:-1]+arcs[1][:-1]+runs[2]
+ts=span(0,.95,38)+[.968,.981,.991,.996,1]
+fs=span(0,.9,14)+[.947,.981,1]
+surface(P,[[skin(y,t) for t in [-f for f in ts[:0:-1]]+ts] for y in ys],(0,0,1))
+oval(K,(0,0,.303),(.662,2.045,.17),24,8,.23)
 for s in (-1,1):
-    surface(P,[[side(s,flank(y,f)) for f in [0,.08,.23,.42,.67,.8,.93,.975,1]] for y in ys],(s,0,0))
-    surface(K,[[side(s,flank(y,0),d) for d in (-.032,-.28)] for y in ys],(0,0,-1))
-    for e in (-1,1):
-        arc=[e*1.27+.381*sin(a) for a in span(-pi/2,pi/2,36)]
-        arc=[arc[0]-.001]+arc+[arc[-1]+.001]
-        lip=[]
-        for y in arc:
-            x,v,z=flank(y,0)
-            dy=y-e*1.27
-            lip.append([side(s,(x+dx,v+dy*f,z+max(0,z-.345)*f)) for dx,f in [(-.032,0),(.006,0),(.011,.015),(.012,.045),(-.003,.094)]])
-        surface(P,lip,(s,0,0))
-        surface(K,[[side(s,(.615,y,z)) for z in (.146,.74)] for y in (e*1.27-.395,e*1.27+.395)],(s,0,0))
-    surface(C,[[side(s,(.89+.017*y+dx,y,z+.04*abs(y)**5)) for dx,z in [(-.11,.115),(.041,.115),(.043,.136),(.012,.151),(-.075,.23)]] for y in span(-.91,.91,12)],(0,0,-1))
-    # intake turning vanes in front of the haunches
-    def duct(y,f,off):
-        return side(s,flank(y,f),off)
-    surface(B,[[duct(y,f,.007) for y in span(a,b,6)] for a,b,f in [
-        (-.848,-.773,.106),(-.851,-.585,.243),(-.841,-.653,.4),(-.827,-.764,.61)]],(s,0,0))
-    tube(C,[duct(y,f,.018) for y,f in [(-.766,.607),(-.649,.403),(-.581,.243),(-.772,.107),(-.845,.108)]],.009)
-    for i in range(3):
-        tube(A,[duct(y,.246+.054*i,.014) for y in span(-.834,-.639-i*.022,7)],.005)
-    # door shut lines and flush pull
-    path=[(.64,1),(.67,.84),(.69,.33),(.62,.15),(.55,.12),(-.4,.12),(-.47,.16),(-.64,.55),(-.68,.78),(-.69,1)]
+    surface(P,[[side(s,flank(y,f)) for f in fs] for y in ys],(s,0,0))
+    for run in runs:
+        surface(P,[[side(s,bodyside(y,z)) for z in span(.135,.345,9)] for y in run],(s,0,0))
+    for arc in arcs:
+        edge=[bodyside(arc[0],z) for z in span(.135,.345,9)[:-1]]
+        edge+=[flank(y,0) for y in arc]
+        edge+=[bodyside(arc[-1],z) for z in span(.345,.135,9)[1:]]
+        tube(P,[side(s,p) for p in edge],.006)
+        surface(K,[[side(s,p,d) for d in (0,-.339)] for p in edge],(0,0,-1))
+        surface(K,[[side(s,(.615,y,z)) for z in (.135,opening(y)+.002)] for y in arc],(s,0,0))
+    surface(C,[[side(s,(.844-.011*cos(3*y)+dx,y,z+.035*abs(y)**5)) for dx,z in [(-.16,.11),(.044,.11),(.048,.127),(.012,.153),(-.062,.193)]] for y in span(-.892,.892,28)],(0,0,-1))
+    # Cut line running from the scuttle across the front clamshell.
+    tube(K,[skin(y,s*(.746-.223*(y-.74)/1.34)) for y in span(.74,2.08,48)],.003)
+    tube(K,[skin(2.08,s*t) for t in span(0,.523,22)],.003)
+    path=[(.64,1),(.67,.84),(.69,.33),(.62,.15),(.55,.12),(-.38,.12),(-.461,.16),(-.556,.55),(-.68,.78),(-.69,1)]
     tube(K,[side(s,flank(a+(b-a)*t,c+(d-c)*t),.002) for (a,c),(b,d) in zip(path,path[1:]) for t in span(0,1,7)[:-1]],.003)
     oval(B,side(s,flank(-.49,.806),.004),(.012,.082,.016),16,6,.58)
     oval(P,side(s,flank(-.49,.812),.011),(.007,.073,.009),16,6,.55)
+    # NACA-style side scoop with curved lower sill
+    def inlet(a,b,d):
+        y=-.842+(.055+.173*sin(pi*b)**.75)*a+.022*b
+        z=.224+.318*b+.025*a
+        return side(s,bodyside(y,z),d)
+    surface(K,[[inlet(a,b,.006) for a in span(0,1,13)] for b in span(0,1,24)],(s,0,0))
+    surface(C,[[inlet(a,b,d) for a,d in [(.846,.007),(.97,.023),(1.04,.002)]] for b in span(0,1,24)],(s,0,0))
+    for j in range(3):
+        tube(C,[inlet(a,.24+.114*j,.019) for a in span(0,.92,12)],.009)
+    for i in range(3):
+        y=1.145+i*.062
+        surface(B,[[Vector(skin(v,s*t))+Vector((0,0,dz)) for t in span(.372,.476,19)] for v,dz in [(y,.003),(y+.035,.012),(y+.049,.002)]],(0,0,1))
 
-# bonnet sculpting
-ts=[0,.18,.38,.52,.57,.6,.62,.65,.71,.78,.85,.89,.92,.95,.97,.985,.995,1]
-def skin(y,t):
-    x,v,z=deck(y,t)
-    return x,v,z+.026*max(0,1-((y-1.42)/.88)**2)*max(0,1-abs(abs(t)-.62)/.08)
-surface(P,[[skin(y,t) for t in [-f for f in ts[:0:-1]]+ts] for y in ys],(0,0,1))
-oval(K,(0,0,.3),(.663,2.08,.17),24,8,.23)
-for s in (-1,1):
-    tube(K,[skin(y,s*(.743-.15*(y-.74)/1.42)) for y in span(.74,2.16,34)],.003)
-    for y in [1.32,1.365,1.41,1.455,1.5]:
-        surface(B,[[Vector(skin(v,s*t))+Vector((0,0,dz)) for t in span(.35,.514,7)] for v,dz in [(y,.003),(y+.029,.012),(y+.036,.002)]],(0,0,1))
-
-# Roof, laminated glazing, pillars and weatherstrips
-roof=[(-1.83,.849,.69,.79),(-1.51,.982,.633,.807),(-.78,1.255,.595,.814),
-      (-.39,1.325,.605,.814),(-.17,1.331,.613,.812),(.19,1.298,.623,.809),
-      (.37,1.218,.65,.805),(.81,.939,.71,.793),(1.04,.792,.744,.78)]
+# Curved screen edges, roof rails and steeply raked quarter glass.
+roof=[(-1.83,.792,.635,.804),(-1.41,.954,.633,.817),(-.78,1.197,.598,.818),
+      (-.39,1.267,.607,.813),(-.09,1.293,.621,.809),(.11,1.277,.63,.807),
+      (.31,1.206,.65,.806),(.81,.914,.711,.797),(1.095,.726,.742,.765)]
 def canopy(y,f):
     h,w,b=profile(roof,y)
-    return w*f,y-.08*f*f,h-.041*f*f-.015*f**12
+    bend=.174 if y>0 else -.154
+    return w*f,y-bend*f*f*eased(abs(y)/1.21),h-.058*f*f-.023*f**14
+
 def window(y,f):
     h,w,b=profile(roof,y)
     a,v,z=canopy(y,1)
-    return (b+(a-b)*f+.015*sin(pi*f),v,deck(v,.84)[2]-.033+(z-deck(v,.84)[2]+.033)*f)
-for a,b,m in [(-1.83,-1.62,P),(-1.62,-1.578,B),(-1.578,-.64,G),(-.64,-.601,B),(-.601,.21,P),(.21,.245,B),(.245,.962,G),(.962,1.04,B)]:
-    surface(m,[[canopy(y,f) for f in span(-1,1,24)] for y in span(a,b,1+int((b-a)*23))],(0,0,1))
+    bottom=skin(v,.86)[2]-.047
+    return b+(a-b)*f+.016*sin(pi*f),v,bottom+(z-bottom)*f
+
+for a,b,m in [(-1.83,-1.58,P),(-1.58,-1.51,B),(-1.51,-.668,G),(-.668,-.607,B),(-.607,.121,P),(.121,.174,B),(.174,.88,G),(.88,1.095,B)]:
+    surface(m,[[canopy(y,f) for f in span(-1,1,38)] for y in span(a,b,1+int((b-a)*34))],(0,0,1))
 for s in (-1,1):
-    for a,b,m in [(-1.83,-.93,P),(-.93,-.886,B),(-.886,-.51,G),(-.51,-.445,B),(-.445,.808,G),(.808,1.04,P)]:
+    for a,b,m in [(-1.83,-.932,P),(-.932,-.904,B),(-.904,-.493,G),(-.493,-.422,B),(-.422,.747,G),(.747,1.095,P)]:
         def border(y):
-            return max(.105,.105+max(0,-y-.52)*1.21,.105+max(0,y-.54)*1.3)
-        for f0,f1,mm in [(0,1,m)] if m==P else [(0,.001,P),(.001,.002,B),(.002,.94,m),(.94,1,B)]:
+            return .128+.318*eased((-y-.49)/.50)+.138*eased((y-.48)/.317)
+        def panel_edge(y,f):
+            return [0,border(y),border(y)+.045,.926-.094*eased((-y-.82)/.116),1][f]
+        for j,mm in enumerate([P,B,m,B] if m!=P else [P]):
             def part(y,f):
-                if m==P:return f
-                return {0:0,.001:border(y),.002:border(y)+.039,.94:.93,1:1}[f]
-            surface(mm,[[side(s,window(y,f)) for f in span(part(y,f0),part(y,f1),4)] for y in span(a,b,2+int((b-a)*19))],(s,0,0))
-    tube(P,[side(s,canopy(y,1)) for y in span(-1.82,1.,54)],.022,10)
-    tube(B,[side(s,window(y,.12)) for y in span(-.64,.706,26)],.009)
-    tube(B,[(s*.781,.533,.854),(s*.9,.502,.906),(s*.966,.484,.919)],.023,12)
+                return panel_edge(y,j)*(1-f)+panel_edge(y,j+1)*f if m!=P else f
+            surface(mm,[[side(s,window(y,part(y,f))) for f in span(0,1,5)] for y in span(a,b,2+int((b-a)*37))],(s,0,0))
+    tube(P,[side(s,canopy(y,1)) for y in span(-1.58,.878,70)],.017,10)
+    tube(B,[side(s,window(v,border(v)+.043)) for v in span(-.928,.748,54)],.008)
+    tube(B,[(s*.755,.535,.854),(s*.9,.502,.906),(s*.966,.484,.919)],.023,12)
     oval(B,(s*.968,.471,.939),(.118,.08,.049))
     oval(P,(s*.974,.482,.957),(.116,.08,.04))
+    tube(S,[(s*(.981+.086*sin(a)),.476+.083*cos(a),.932+.006*sin(a)) for a in span(0,1.31,13)],.004)
     oval(S,(s*.969,.41,.936),(.089,.019,.036))
+
 flush('Shell')
 for s in (-1,1):
     # bucket seat with harness slots, bolster and piping
-    oval(L,(s*.36,-.347,.877),(.226,.081,.217),20,10,.56)
+    oval(L,(s*.36,-.347,.877),(.213,.081,.204),20,10,.56)
     oval(C,(s*.36,-.381,1.106),(.121,.065,.09),16,8,.64)
     for k in (-1,1):
         oval(K,(s*.36+k*.082,-.418,1.004),(.048,.019,.026))
         oval(B,(s*.36+k*.2,-.282,.829),(.061,.108,.178))
 # Lined cockpit tub and rear parcel shelf
-surface(K,[[Vector(skin(y,t))+Vector((0,0,.013)) for t in span(-.845,.845,28)] for y in span(-1.59,.885,42)],(0,0,1))
-oval(L,(0,-.95,.889),(.669,.496,.051),28,8,.49)
+def lining(y,t):
+    v=y+.22*t*t*eased(-y/1.38)-(.222*t*t+.117*t**8)*eased(y/.92)
+    return Vector(skin(v,t*(.848-.236*eased((-v-.53)/.668)-.081*eased(v/.9))))+Vector((0,0,.006))
+surface(K,[[lining(y,t) for t in span(-1,1,40)] for y in span(-1.459,.944,46)],(0,0,1))
+oval(L,(0,-.95,.889),(.537,.354,.042),28,8,.49)
 for s in (-1,1):
     for i in range(7):
         tube(B,[(s*.235,-.86-i*.035,.943),(s*.514,-.86-i*.035,.943)],.007)
     for f in (.055,.95):
-        tube(B,[side(s,window(v,f)) for v in span(-.93,.808,42)],.01)
-    tube(B,[side(s,canopy(v,.953)) for v in span(-1.63,.98,44)],.009)
+        tube(B,[side(s,window(v,f)) for v in span(-.897,.706,42)],.01)
+    tube(B,[side(s,canopy(v,.953)) for v in span(-1.389,.875,44)],.009)
     oval(B,(s*.348,.182,.875),(.25,.275,.047),16,8,.48)
-oval(L,(0,.59,.831),(.77,.235,.072))
+oval(L,(0,.542,.831),(.698,.193,.054))
 tube(B,[(-.365+.163*cos(a),.315-.044*sin(a),.894+.153*sin(a)) for a in span(0,2*pi,32)],.018,10)
-tube(B,[(0,.163,1.282),(0,.224,1.18)],.012)
-oval(B,(0,.22,1.18),(.119,.027,.036),16,6,.47)
+tube(B,[(0,.163,1.222),(0,.224,1.15)],.012)
+oval(B,(0,.22,1.15),(.119,.027,.036),16,6,.47)
 
 flush('Interior')
-# bumper stations from splitter to deck, y displacements measured outward
-for e,end in [(-1,-2.2),(1,2.24)]:
-    def face(x,z,d=0):
-        w=profile(hull,end)[0]
-        return x,deck(end,x/w)[1]+e*d,z
-    stations=[(.115,.021,C),(.134,.039,C),(.153,.032,P),(.183,.008,P),(.276,-.004,P),(.434,-.003,P),(.473,.012,P),(.508,.013,P)]
-    if e<0: stations.extend([(.588,.003,P),(.63,.0,B),(.731,.001,B),(.763,.006,P)])
-    width=profile(hull,end)[0]
-    def row(z,d):
-        return [face(t*width,z,d*(1-abs(t)**10)) for t in span(-1,1,44)]
-    for (z,d,m),(zz,dd,_) in zip(stations,stations[1:]):
-        surface(m,[row(z,d),row(zz,dd)],(0,e,0))
-    surface(P,[row(*stations[-1][:2]),[deck(end,t) for t in span(-1,1,44)]],(0,e,0))
-    def ribbon(m,x0,x1,coords,n=24):
-        surface(m,[[face(x,z(x),d) for x in span(x0,x1,n)] for z,d in coords],(0,e,0))
-    def panel(m,bottom,top,d,dd=None):
-        surface(m,[[face(x,z,u) for x in span(a,b,24)] for (a,b,z),u in [(bottom,d),(top,dd if dd is not None else d)]],(0,e,0))
+# Curved bumpers. Each aperture includes its own return and recessed core.
+for e in (-1,1):
+    end=e*2.2
+    def fascia(t,z,d=0):
+        x,v,h=skin(end,t)
+        w,_,top=skin(end,1)
+        inset=bodyside(end,z)[0]-w
+        lower=eased((.354-z)/.229)
+        bow=.033*eased((h-z)/.197)-.069*lower
+        return s*(x+inset*t**4),v+e*(bow*(1-t**4)+d),z
     for s in (-1,1):
-        def edge(m,path,r):
-            tube(m,[face(s*(x+(u-x)*t),z+(v-z)*t,d+(w-d)*t) for (x,z,d),(u,v,w) in zip(path,path[1:]) for t in span(0,1,6)[:-1]]+[face(s*path[-1][0],*path[-1][1:])],r,8)
-        if e<0:
-            # recessed registration plate and satin frame
-            panel(C,(0,s*.276,.357),(0,s*.257,.51),.019)
-            panel(K,(0,s*.242,.378),(0,s*.242,.49),.022)
-            edge(S,[(.202,.434,.026),(.212,.434,.026)],.005)
-            # paired blades floating in the smoked fascia
-            ribbon(D,0,s*.866,[(lambda x:.663-.024*x*x,.009),(lambda x:.704+.045*x*x,.012)])
-            ribbon(R,0,s*.852,[(lambda x:.687+.041*x*x,.016),(lambda x:.699+.041*x*x,.017)])
-            for j in range(13):
-                x=.417+j*.032
-                panel(R,(x*s,(x+.012)*s,.649),((x+.021)*s,(x+.039)*s,.685+.033*x*x),.017)
-            edge(R,[(.827,.69,.019),(.855,.73,.02)],.009)
-            panel(K,(.536*s,.782*s,.327),(.615*s,.854*s,.557),.021)
-            for i in range(5):
-                edge(A,[(.586+i*.013,.36+i*.04,.025),(.778+i*.013,.36+i*.04,.025)],.006)
-            edge(D,[(.626,.292,.021),(.793,.3,.021)],.012)
-            # diffuser and paired exhausts
-            panel(C,(0,s*.836,.114),(0,s*.777,.268),.046,.023)
-            for x in [.139,.278,.69]:
-                surface(C,[[face(s*x,z,d) for d in (-.18,.075)] for z in (.081,.232)],(s,0,0))
-            for x in (.411,.552):
-                a=face(s*x,.202,.069)
-                oval(K,a,(.068,.011,.061))
-                tube(S,[(a[0]+.064*cos(t),a[1]-.008,.202+.056*sin(t)) for t in span(0,2*pi,24)],.006)
-                tube(A,[(a[0],a[1]+.103,a[2]),a],.061,24)
+        def row(f):
+            return [fascia(t,.345+(skin(end,t)[2]-.345)*f) for t in ts]
+        surface(P,[[fascia(t,z) for t in ts] for z in span(.135,.345,9)[:-1]]+[row(f) for f in fs],(0,e,0))
+        def splitter(t,z,d):
+            x,v,h=fascia(t,.135)
+            return x+s*t*d,v+e*d*(1-t**4),z
+        if e>0:
+            surface(C,[[splitter(t,z,d) for t in ts] for z,d in [(.151,0),(.137,.091),(.113,.098),(.108,-.14)]],(0,e,0))
+            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.097,.105),(.026,.11),(.025,.128),(-.048,.163)]] for y in span(1.655,2.2,20)],(s,0,0))
         else:
-            panel(C,(0,s*.833,.11),(0,s*.826,.157),.064,.043)
-            panel(K,(0,s*.508,.174),(0,s*.347,.451),.018)
-            panel(K,(s*.557,s*.783,.188),(s*.429,s*.777,.444),.019)
-            for j in range(8):
-                edge(A,[(0,.19+j*.032,.022),(.465-j*.018,.19+j*.032,.023)],.004)
-            for j in range(4):
-                edge(C,[(.568-j*.027,.226+j*.056,.03),(.766,.226+j*.056,.03)],.012)
-            ribbon(B,s*.337,s*.811,[(lambda x:.467+.045*x*x,.021),(lambda x:.505+.122*x*x,.022)])
+            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.162,.109),(.014,.11),(.018,.126),(-.027,.149)]] for y in span(-2.2,-1.655,20)],(s,0,0))
+        def slot(rows,metal=C):
+            def ring(a,b,z,d):
+                return [fascia(t,z,d) for t in span(a,b,24)]
+            rows=[tuple(u+(v-u)*f for u,v in zip(a,b)) for a,b in zip(rows,rows[1:]) for f in span(0,1,5)[:-1]]+[rows[-1]]
+            surface(K,[ring(a,b,z,.008) for a,b,z in rows],(0,e,0))
+            for a,b in zip(rows,rows[1:]):
+                for i in (0,1):
+                    if a[i]==b[i]==0:continue
+                    surface(metal,[[fascia(u[i]+f,u[2],d) for f,d in [(0,.006),(.003*(2*i-1),.027),(.012*(2*i-1),.029),(.021*(2*i-1),-.006)]] for u in (a,b)],(0,e,0))
+            for a,b,z in [rows[0],rows[-1]]:
+                surface(metal,[ring(a,b,z,d) for d in (.005,.032)],(0,e,0))
+        if e==1:
+            slot([(0,.492,.164),(0,.506,.207),(0,.409,.365),(0,.367,.389)])
+            slot([(.59,.893,.176),(.559,.912,.208),(.496,.923,.354),(.491,.894,.386)])
+            for j in range(7):
+                z=.201+j*.025
+                tube(C,[fascia(t,z,.015) for t in span(0,.499-.016*j,22)],.004)
             for j in range(3):
-                x=.576+j*.084
-                oval(S,face(s*x,.497+.087*x*x,.027),(.035,.025,.023))
-                oval(H,face(s*x,.497+.087*x*x,.048),(.024,.012,.014))
-            ribbon(H,s*.361,s*.8,[(lambda x:.49+.125*x*x,.039),(lambda x:.501+.125*x*x,.04)])
-            edge(H,[(.36,.511,.041),(.407,.48,.04),(.516,.487,.04)],.005)
+                z=.226+j*.05
+                surface(A,[[fascia(t,z+dz,d) for t in span(.55-j*.018,.916,23)] for dz,d in [(-.009,.008),(.004,.024),(.01,.009)]],(0,e,0))
+            # Headlamp bezels follow the bonnet in both directions.
+            def lamp(a,b,d):
+                t=.494+.444*a
+                y=2.194-.087*a*a-.009*a-b*(.041+.173*sin(pi*a)**.65)
+                x,v,z=skin(y,t)
+                return s*x,v+d*.56,z+d*.83
+            for m,lo,hi,d in [(B,0,1,.005),(A,.145,.851,.008),(B,.185,.808,.01),(H,.066,.148,.014)]:
+                surface(m,[[lamp(a,b,d) for a in span(0,1,32)] for b in span(lo,hi,8)],(0,1,1))
+            for b in (0,1):
+                tube(C,[lamp(a,b,.006) for a in span(0,1,39)],.006)
+            for a in (0,1):
+                tube(C,[lamp(a,b,.006) for b in span(0,1,8)],.005)
+            for j in range(3):
+                a=.304+j*.19
+                surface(S,[[lamp(u,b,.014) for u in span(a-.078,a+.078,6)] for b in span(.24,.774,4)],(0,1,1))
+                surface(H,[[lamp(u,b,.017) for u in span(a-.048,a+.048,5)] for b in span(.326,.612,3)],(0,1,1))
+        else:
+            # Continuous plate fitted once across the centre line
+            if s==1:
+                oval(C,(0,-2.241,.45),(.292,.018,.089),36,12,.24)
+                oval(K,(0,-2.255,.45),(.277,.013,.077),36,12,.24)
+            oval(A,(s*.238,-2.269,.45),(.006,.004,.006),8,4)
+            slot([(.581,.809,.323),(.547,.851,.36),(.624,.897,.51),(.668,.877,.53)])
+            for j in range(4):
+                tube(C,[fascia(t,.362+j*.042,.02) for t in span(.549+j*.026,.842+j*.011,14)],.009)
+            for m,z0,z1,d in [(B,.577,.688,.006),(D,.599,.671,.011),(R,.645,.659,.014)]:
+                surface(m,[[fascia(t,z+.012*t*t,d) for t in ts] for z in span(z0,z1,6)],(0,e,0))
+            for j in range(16):
+                a=.412+j*.033
+                surface(R,[[fascia(t+.022*f,.609+.033*f+.012*t*t,.016) for t in (a,a+.012)] for f in (0,1)],(0,e,0))
+            surface(C,[[fascia(t,z,d) for t in ts] for z,d in [(.107,-.222),(.109,.094),(.13,.095),(.174,.081),(.228,.062),(.267,.051),(.298,.038),(.314,-.007)]],(0,e,0))
+            for x in [.115,.247,.628]:
+                surface(C,[[(s*x+dx,y,z) for y,z in [(-2.282,.09),(-2.287,.181),(-2.225,.23),(-1.928,.157),(-1.928,.089)]] for dx in (-.006,.006)],(0,-1,0),False,True)
+                for dx in (-.006,.006):
+                    surface(C,[[(s*x+dx,y,z) for y in (a,b)] for z,a,b in [(.09,-2.282,-1.928),(.181,-2.287,-2.06),(.23,-2.225,-2.223)]],(dx,0,0))
+            for x in (.384,.526):
+                y=-2.301+.026*(x/.526)**4
+                oval(K,(s*x,y,.216),(.064,.008,.062))
+                tube(S,[(s*x+.062*cos(t),y-.006,.216+.058*sin(t)) for t in span(0,2*pi,32)],.005)
+                tube(A,[(s*x,y+.141,.216),(s*x,y,.216)],.063,32)
+
 # custom lettering on plate
 for x,paths in [(-.094,[[(0,0),(0,1),(.85,1),(1,.83),(1,.61),(.85,.47),(0,.47)],[(.46,.47),(1,0)]]),(.002,[[(1,1),(.16,1),(0,.85),(0,.59),(.14,.51),(.85,.51),(1,.38),(1,.14),(.86,0),(0,0)]])]:
     for path in paths:
-        tube(S,[(x+.078*u+.018*v,-2.229,.4+.066*v) for u,v in path],.007)
+        tube(S,[(x+.078*u+.018*v,-2.27,.418+.066*v) for u,v in path],.007)
 # wing and pylons
 for s in (-1,1):
-    for dx in [-.017,.017]:
-        surface(B,[[(s*.461+dx,y,z) for y in (a,b)] for z,a,b in [(.834,-2.09,-1.9),(.939,-2.121,-2.023),(1.024,-2.194,-2.06)]],(s,0,0))
-    oval(C,(s*.925,-2.12,1.045),(.009,.165,.079),20,8,.55)
-surface(C,[[(x,y,z+.048*x*x) for y,z in [(-2.272,1.059),(-2.081,1.036),(-1.979,1.035),(-1.963,1.023),(-2.016,1.005),(-2.102,1.005),(-2.272,1.047)]] for x in span(-.93,.93,22)],(0,0,1),True,True)
+    # Box-section uprights capped by the wing underside.
+    upright=[(.795,-2.083,-1.921),(.865,-2.067,-1.946),(.954,-2.13,-2.048),(1.028,-2.179,-2.079)]
+    surface(C,[[(s*.461+dx,y,z) for dx,y in [(-.015,a),(.015,a),(.015,b),(-.015,b)]] for z,a,b in upright],(0,-1,0),False,True)
+    oval(B,(s*.461,-1.996,.845),(.049,.122,.017),16,6,.56)
+    oval(C,(s*.925,-2.12,1.045),(.009,.156,.064),20,8,.55)
+surface(C,[[(x,y,z+.048*x*x) for y,z in [(-2.272,1.065),(-2.081,1.036),(-1.979,1.035),(-1.963,1.023),(-2.016,1.005),(-2.102,1.005),(-2.272,1.047)]] for x in span(-.93,.93,22)],(0,0,1),True,True)
 flush('Vortex')
 
 for s,lr in [(-1,'L'),(1,'R')]:
@@ -320,20 +378,47 @@ for s,lr in [(-1,'L'),(1,'R')]:
             lathe(T,[(r-.002,.144),(r,.148),(r+.002,.144)],(s,0,0))
         lathe(A,[(.233,.131),(.246,.145),(.257,.143),(.258,-.124),(.235,-.127),(.233,.131)],(s,0,0))
         lathe(S,[(.249,.146),(.256,.146)],(s,0,0))
-        lathe(A,[(0,.062),(.199,.062),(.202,.058),(.202,.035),(0,.035)],(s,0,0))
-        lathe(B,[(0,.115),(.065,.115),(.083,.064)],(s,0,0))
-        for a in span(0,2*pi,10)[:-1]:
-            for k in (-1,1):
-                surface(A,[[hub(r,d,a+u+shift*k) for u,d in [(-w,h),(w,h),(w,h-.035),(-w,h-.035)]] for r,w,h,shift in [(.047,.221,.111,.038),(.108,.083,.134,.075),(.246,.029,.141,.196)]],(s,0,0),False,True)
-                surface(S,[[hub(r,h,a+u+shift*k) for u in (-w,w)] for r,w,h,shift in [(.054,.09,.116,.038),(.108,.049,.135,.075),(.246,.014,.142,.196)]],(s,0,0))
-            for j in range(4):
-                oval(K,hub(.173-j*.014,.063,a+.065*j),(.002,.006,.006),6,4)
+        # Dished forged spokes and deeply set cross-drilled rotors
+        lathe(C,[(0,.048),(.197,.048),(.202,.044),(.202,.031),(0,.031)],(s,0,0))
+        lathe(A,[(.123,.049),(.19,.049)],(s,0,0))
+        lathe(B,[(0,.092),(.064,.092),(.089,.052)],(s,0,0))
+        lathe(S,[(.025,.095),(.029,.095)],(s,0,0))
         for a in span(0,2*pi,5)[:-1]:
-            oval(S,hub(.04,.119,a),(.01,.011,.011),8,4)
-        oval(S,hub(0,.116,0),(.009,.025,.025))
+            for k in (-1,1):
+                spoke=[(.054,.214,.091,.149),(.106,.133,.122,.151),(.196,.061,.15,.227),(.246,.066,.136,.325)]
+                surface(A,[[hub(r,d,a+u+shift*k) for u,d in [(-w,h),(w,h),(w,h-.029),(-w,h-.029)]] for r,w,h,shift in spoke],(s,0,0),False,True)
+                surface(S,[[hub(r,h+.002,a+u+shift*k) for u in (-w*.59,w*.59)] for r,w,h,shift in spoke],(s,0,0))
+            oval(S,hub(.043,.097,a+.575),(.009,.009,.009),8,4)
+        for a in span(0,2*pi,14)[:-1]:
+            for j in range(3):
+                oval(K,hub(.178-j*.019,.05,a+.092*j),(.002,.006,.006),6,4)
+        oval(A,hub(0,.093,0),(.009,.023,.023))
         flush('Wheel'+fr+lr,pivot)
-        oval(Y,hub(.171,.078,pi),(.02,.037,.081),12,6,.6)
+        oval(Y,hub(.166,.071,pi),(.026,.037,.091),12,6,.6)
         flush('Pad'+fr+lr,pivot)
 
-bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'assets/RS.glb'),
+# Match the track to a compact two-seater. Keep rolling diameter and
+# hub coordinates in the same space as the brake assemblies.
+for obj in bpy.context.scene.objects:
+    if obj.type!='MESH':continue
+    obj.location.x*=.928
+    wheel=obj.name.startswith(('Wheel','Pad'))
+    for vertex in obj.data.vertices:
+        p=vertex.co
+        p.x*=.866 if wheel and obj.location.y>0 else .928
+        if not wheel:
+            p.y+=.078*eased((-p.y-1.664)/.51)
+            p.z-=.017*eased((p.z-.836)/.433)
+    obj.data.update()
+bpy.context.view_layer.update()
+for obj in bpy.context.scene.objects:
+    cloud=[obj.matrix_world@v.co for v in obj.data.vertices]
+    if obj.name=="Shell":print("Half-width",max(abs(p.x) for p in cloud if p.z<.85))
+    print(obj.name,[(round(min(p[i] for p in cloud),4),round(max(p[i] for p in cloud),4)) for i in range(3)])
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vehicle_finish import bake_vehicle
+bake_vehicle()
+bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=str(Path(__file__).resolve().parents[1]/'assets/RS.glb'),
     export_format='GLB',export_yup=True,export_animations=False)

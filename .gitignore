@@ -5,3 +5,4 @@ builds/
 *.tmp
 *.exe
 *.zip
+__pycache__/

@@ -8,33 +8,48 @@ var brake_light:StandardMaterial3D
 var materials:Dictionary={}
 var ice:=StandardMaterial3D.new()
 
-func finish_material(original:StandardMaterial3D)->StandardMaterial3D:
+func finish_material(original:StandardMaterial3D,kind:int)->Material:
 	if materials.has(original):return materials[original]
+	if original.resource_name=="Paint":
+		var finish:=ShaderMaterial.new()
+		finish.shader=preload("metallic.gdshader")
+		finish.set_shader_parameter("pigment",Color("305664" if kind==1 else "cf5516"))
+		finish.set_shader_parameter("edge",Color("132433" if kind==1 else "762008"))
+		materials[original]=finish
+		return finish
 	var mat:StandardMaterial3D=original.duplicate()
 	materials[original]=mat
+	# The GT packs occlusion into TEXCOORD_1 and tiles the surface maps on TEXCOORD_0.
+	if mat.ao_enabled:mat.ao_on_uv2=true
 	match original.resource_name:
+		"Interior 1","Interior 3 Carmine":
+			mat.uv1_scale=Vector3(200.,400.,1.)
+		"Interior 2":
+			mat.uv1_scale=Vector3(100.,100.,1.)
+		"Floormat":
+			mat.uv1_scale=Vector3(2.,3.,1.)
 		"Glass":
 			mat=StandardMaterial3D.new()
 			mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_color=Color(.16,.24,.31,.32)
-			mat.roughness=.085
-			mat.metallic=.18
-			mat.metallic_specular=.85
+			mat.albedo_color=Color(.065,.105,.15,.39)
+			mat.roughness=.075
+			mat.metallic=.06
+			mat.metallic_specular=.52
 			mat.cull_mode=BaseMaterial3D.CULL_BACK
 			materials[original]=mat
-		"Paint":
-			mat.clearcoat_enabled=true
-			mat.clearcoat=.95
-			mat.clearcoat_roughness=.12
+		"Matrix","DRL":
+			mat.emission_energy_multiplier=1.6
 		"Paint 1 Carmine","Paint 2 Carmine":
+			mat.ao_enabled=false
+			mat.uv1_scale=Vector3(30.,30.,1.)
 			mat.clearcoat_enabled=true
-			mat.clearcoat=.79
-			mat.clearcoat_roughness=.17
-			mat.roughness=.22
-			mat.metallic=.57
-			mat.normal_scale=.14
+			mat.clearcoat=.85
+			mat.clearcoat_roughness=.14
+			mat.roughness=.26
+			mat.metallic=.77
+			mat.normal_scale=.105
 			if original.resource_name=="Paint 1 Carmine":
-				mat.albedo_color=Color("b41120")
+				mat.albedo_color=Color("9c091b")
 		"Brakelight","BrakeLight":
 			brake_light=mat
 			mat.emission_enabled=true
@@ -53,8 +68,12 @@ func finish_material(original:StandardMaterial3D)->StandardMaterial3D:
 			mat.roughness=.28
 			mat.albedo_color=Color("b8bcc2")
 		"Disc":
+			mat.uv1_scale=Vector3(20.,10.,1.)
 			mat.albedo_color=Color("696b70")
 			mat.roughness=.61
+		"Tiretread":
+			mat.uv1_scale=Vector3(1.,4.,1.)
+			mat.uv1_offset=Vector3(0.,1.5,0.)
 		"Tireside":
 			mat.roughness=.72
 			mat.metallic=0.
@@ -79,7 +98,7 @@ func build(kind,ghost:=false):
 			var source=obj.mesh.surface_get_material(i)
 			if source is StandardMaterial3D:
 				if kind!=0 and source.resource_name=="Glass":continue
-				obj.set_surface_override_material(i,finish_material(source))
+				obj.set_surface_override_material(i,finish_material(source,kind))
 				if source.resource_name=="Glass":
 					obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# All pivots below use vehicle coordinates. Preserve the authored rim orientation.
@@ -107,7 +126,7 @@ func build(kind,ghost:=false):
 		badge.font_size=42
 		badge.pixel_size=.00105
 		badge.outline_size=0
-		badge.position=Vector3(0.,-.40,2.01)
+		badge.position=Vector3(0.,-.40,2.178)
 		badge.rotation.x=deg_to_rad(-18.)
 		add_child(badge)
 

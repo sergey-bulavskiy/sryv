@@ -11,6 +11,10 @@ func run():
 	await process_frame
 	node.set_physics_process(false)
 	assert(node.car.hubs.size()==4 and node.car.brake_light!=null)
+	key(node,KEY_SPACE)
+	assert(node.inspecting and not node.hud.visible and node.state==0)
+	key(node,KEY_ESCAPE)
+	assert(not node.inspecting and node.hud.visible and node.state==0)
 	assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
 	assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
 	var before:Basis=node.car.wheels[0].basis
@@ -47,7 +51,9 @@ func run():
 			node.setup()
 			assert(node.car.brake_light!=null and node.car.hubs.size()==4)
 			assert(node.car.get_child(0).scale.is_equal_approx(Vector3.ONE))
-			assert(node.car.radius>.33 and node.car.radius<.40)
+			assert(absf(node.car.radius-[.36066,.405,.345][node.c])<.001)
+			var base:float=node.car.hubs[2].position.z-node.car.hubs[0].position.z
+			assert(absf(base-[2.80,2.998,2.54][node.c])<.005)
 			assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
 			assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
 			assert(node.camera.environment==node.studio and not node.world.visible)
