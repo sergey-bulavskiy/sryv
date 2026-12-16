@@ -1,5 +1,49 @@
 extends SceneTree
 
+# A uniform slope isolates steering from banks, jumps and terrain changes.
+class SteeringRun extends "motion.gd":
+	func h(_a:float,s:float)->float:
+		return -.3*s
+
+func test_steering()->bool:
+	var passed:=true
+	for model in 3:
+		for direction in [-1.,1.]:
+			var car:=SteeringRun.new(0,model,true)
+			car.v=300./3.6
+			car.w=-.3*car.v
+			for i in 120:car.tick(1./120.,1.,0.,direction,false)
+			if car.u*direction<5.:return false
+			for i in 240:car.tick(1./120.,1.,0.,-direction,false)
+			if car.u*direction> -3.:return false
+	# Starting km/h and minimum lateral displacement in metres at 1 and 2 s.
+	var cases:=[
+		[0.,.65,4.4],[30.,1.2,6.],[60.,1.5,7.],[100.,1.9,8.5],
+		[150.,2.4,11.],[200.,2.8,12.],[250.,3.1,14.],
+		[280.,3.4,15.],[300.,3.5,16.],[320.,3.7,16.5]]
+	for model in 3:
+		for sample in cases:
+			var speed:float=sample[0]
+			for direction in [-1.,1.]:
+				var a:=SteeringRun.new(0,model,true)
+				a.v=speed/3.6
+				a.w=-.3*a.v
+				var first:=0.
+				var peak_slip:=0.
+				for i in 240:
+					a.tick(1./120.,1.,0.,direction,false)
+					peak_slip=maxf(peak_slip,absf(a.slip))
+					if i==119:
+						first=a.x*direction
+				var second:float=a.x*direction
+				for i in 360:
+					a.tick(1./120.,1.,0.,0.,false)
+					peak_slip=maxf(peak_slip,absf(a.slip))
+				if first<sample[1] or second<sample[2] or peak_slip>deg_to_rad(7.) or absf(a.slip)>deg_to_rad(2.):
+					printerr("model=%d speed=%d turn=%d 1s=%.2fm 2s=%.2fm slip=%.2f residual=%.2f"%[model,speed,direction,first,second,rad_to_deg(peak_slip),rad_to_deg(a.slip)])
+					passed=false
+	return passed
+
 func test_rear_grip_recovery()->bool:
 	for course in 3:
 		var a=preload("motion.gd").new(course,1,true)
@@ -26,6 +70,10 @@ func test_rear_grip_recovery()->bool:
 	return true
 
 func _initialize():
+	if not test_steering():
+		printerr("Steering failed")
+		quit(1)
+		return
 	if not test_rear_grip_recovery():
 		printerr("Freeride rear grip recovery failed")
 		quit(1)

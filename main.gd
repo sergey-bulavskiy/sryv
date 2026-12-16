@@ -42,7 +42,8 @@ func label(x,y,size,color=Color.WHITE):
 func _ready():
 	add_child(camera)
 	add_child(fx)
-	camera.far=1250
+	camera.near=.16
+	camera.far=8500.
 	add_child(hud)
 	var panel=ColorRect.new()
 	panel.color=Color("0c1426e9")
@@ -73,6 +74,7 @@ func setup():
 	fx.trail.clear_surfaces()
 	a=Sim.new(t,c,freeride)
 	cy=a.y
+	a.roll=atan((a.h(.84,0.)-a.h(-.84,0.))/1.68)
 	if not world or world.a.course!=t or world.a.freeride!=freeride:
 		if world:
 			remove_child(world)
@@ -85,6 +87,7 @@ func setup():
 		car.queue_free()
 		echo_car.queue_free()
 	world.skyline.position=Vector3.ZERO
+	world.snow.set_shader_parameter("contact_patch",Vector4(0.,0.,0.,1.))
 	car=Car.new()
 	add_child(car)
 	car.build(c,a.BASE[c])
@@ -93,10 +96,20 @@ func setup():
 	add_child(echo_car)
 	echo_car.build(c,a.BASE[c],true)
 	echo_car.hide()
-	record=settings.get_value(str("open_",t,c),"time",0.)
-	best=settings.get_value(str("open_",t,c),"path",[])
+	record=settings.get_value(str("alpine06_",t,c),"time",0.)
+	best=settings.get_value(str("alpine06_",t,c),"path",[])
 	path=[]
+	if state==0: show_preview()
+	car.reset_physics_interpolation()
 	menu()
+func show_preview():
+	# The camera is uphill of the start and can be on a higher lateral bank.
+	var ground:float=a.h(-5.25,-6.45)
+	camera.position=Vector3(-5.25,maxf(a.y+2.55,ground+2.15),6.45)
+	camera.look_at(car.position+Vector3.UP*.13)
+	camera.fov=41.
+	camera.rotate_object_local(Vector3.UP,deg_to_rad(13.))
+	camera.reset_physics_interpolation()
 func menu():
 	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
 	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
@@ -135,29 +148,29 @@ func held(k):return Input.is_physical_key_pressed(k)
 func world_height(x,d):return a.h(x,d)
 func _physics_process(dt):
 	fx.update(a,car,state==1,held(KEY_W) or held(KEY_UP),dt)
-	if state==0:
-		camera.position=Vector3(-5.25,a.y+2.06,6.45)
-		camera.look_at(Vector3(-1.53,a.y,-1.23))
-		camera.fov=41.
-		return
 	if state!=1:return
 	var gas=held(KEY_W) or held(KEY_UP)
 	var brake=held(KEY_S) or held(KEY_DOWN)
 	var turn=int(held(KEY_D) or held(KEY_RIGHT))-int(held(KEY_A) or held(KEY_LEFT))
 	a.tick(dt,float(gas),float(brake),turn,held(KEY_SPACE))
 	car.update_pose(a,brake,dt)
+	var shade:=1.-smoothstep(.8,2.4,a.y-a.h(a.x,a.d))
+	world.snow.set_shader_parameter("contact_patch",Vector4(a.x,-a.d,a.yaw,shade))
 	cy=lerpf(cy,a.y+a.w*.075,dt*12.)
 	var dist=[8.,13.,4.5][view]
 	var pull=clampf(a.v/65.,0.,1.) if freeride and view!=2 else 0.
-	dist+=pull*7.
-	var behind=a.x-a.u*(.13+.11*pull)
+	dist+=pull*4.5
+	# Follow the travel direction without looking away from the car at high lateral speed.
+	var heading:=atan2(a.u,maxf(a.v,10.))
+	var behind:float=a.x-dist*sin(heading)*.8
 	var height=world_height(behind,a.d-dist)
 	var above=maxf(cy+[3.5,6.4,2.1][view],height+[2.75,4.6,1.5][view])
-	above+=pull*3.1
+	above+=pull*2.35
 	camera.position=Vector3(behind,above,-a.d+dist)
-	var target=world_height(a.x+a.u*.4,a.d+18)+1.85
-	camera.look_at(Vector3(a.x+a.u*.4,lerpf(target,a.y-2.6,.32),-a.d-18))
-	world.skyline.position=Vector3(a.x,a.y,-a.d) if freeride else Vector3(a.x*.9,a.y*.92,-a.d*.94)
+	var ahead:float=a.x+18.*sin(heading)
+	var target=world_height(ahead,a.d+18)+1.85
+	camera.look_at(Vector3(ahead,lerpf(target,a.y-2.6,.32),-a.d-18))
+	world.skyline.position=Vector3(a.x,a.y-world.a.h(0.,0.)-.69,-a.d)
 	camera.fov=58.+a.v*.22
 	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
 	speed.text="%03d км/ч"%(a.v*3.6)
@@ -177,8 +190,8 @@ func _physics_process(dt):
 		state=3
 		if not record or a.clock<record:
 			record=a.clock
-			settings.set_value(str("open_",t,c),"time",record)
-			settings.set_value(str("open_",t,c),"path",path)
+			settings.set_value(str("alpine06_",t,c),"time",record)
+			settings.set_value(str("alpine06_",t,c),"path",path)
 			settings.save("user://times.cfg")
 		menu()
 func apply_quality():

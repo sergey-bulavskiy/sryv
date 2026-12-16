@@ -5,6 +5,7 @@ var st
 func vertex(p,c):
 	st.set_color(c)
 	st.add_vertex(p)
+var snow:ShaderMaterial
 var skyline:MeshInstance3D
 func finish():
 	st.generate_normals()
@@ -25,7 +26,7 @@ func build(sim):
 	sk.sky_top_color=Color(["493999","12649b","0a1238"][a.course])
 	sk.sky_horizon_color=Color(["ffb892","ffe6d4","de89ae"][a.course])
 	sk.ground_horizon_color=sk.sky_horizon_color
-	sk.ground_bottom_color=Color("858fba")
+	sk.ground_bottom_color=sk.sky_horizon_color
 	sk.sky_curve=.3
 	sk.sun_angle_max=9.
 	sky.sky_material=sk
@@ -37,7 +38,7 @@ func build(sim):
 	env.ambient_light_energy=.46
 	env.fog_enabled=true
 	env.fog_light_color=sk.sky_horizon_color
-	env.fog_density=.00155
+	env.fog_density=.00046
 	env.fog_sky_affect=.1
 	env.fog_light_energy=.67
 	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
@@ -53,7 +54,7 @@ func build(sim):
 	sun.directional_shadow_max_distance=88
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
-	var snow=ShaderMaterial.new()
+	snow=ShaderMaterial.new()
 	snow.shader=preload("snow.gdshader")
 	snow.set_shader_parameter("course",float(a.course))
 	snow.set_shader_parameter("freeride",a.freeride)
@@ -61,15 +62,17 @@ func build(sim):
 	# Two-metre grid under the car. Increase spacing smoothly toward the horizon.
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in range(-28,161):
-		var d=2.*j+.072*pow(maxf(j-40.,0.),2.)
-		for i in range(-116,117):
-			var x=2.*i+signf(i)*.146*pow(maxf(absf(i)-28.,0.),2.)
+	const HALF_WIDTH=147
+	const STRIDE=2*HALF_WIDTH+1
+	for j in range(-28,212):
+		var d=2.*j+.072*pow(maxf(j-40.,0.),2.)+.54*pow(maxf(j-130.,0.),2.)
+		for i in range(-HALF_WIDTH,HALF_WIDTH+1):
+			var x=2.*i+signf(i)*(.146*pow(maxf(absf(i)-28.,0.),2.)+1.35*pow(maxf(absf(i)-92.,0.),2.))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(x,0,-d))
-			if i> -116 and j> -28:
-				var k=(j+28)*233+i+116
-				for q in [k-234,k-1,k,k-234,k,k-233]:st.add_index(q)
+			if i> -HALF_WIDTH and j> -28:
+				var k=(j+28)*STRIDE+i+HALF_WIDTH
+				for q in [k-STRIDE-1,k-1,k,k-STRIDE-1,k,k-STRIDE]:st.add_index(q)
 	var obj=MeshInstance3D.new()
 	obj.mesh=st.commit()
 	obj.material_override=snow
@@ -79,34 +82,37 @@ func build(sim):
 	add_child(obj)
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 42:
-		var angle=lerpf(-1.72,1.72,i/41.)
-		var distance=rng.randf_range(840.,1030.)
-		var p=Vector3(sin(angle)*distance,-420.,-cos(angle)*distance)
-		var h=rng.randf_range(238.,385.)+absf(angle)*110.
-		mountain(p,rng.randf_range(250.,420.),h,rng.randf_range(-80.,80.))
+	# Continuous ridgelines with long spurs, cirques and a distant snow cap.
+	for layer in 2:
+		build_range(layer)
 	finish()
 
-func mountain(p,r,h,offset):
+func build_range(layer:int):
+	var noise=FastNoiseLite.new()
+	noise.seed=1234+a.course*91+layer*7
+	noise.frequency=1.
+	noise.fractal_octaves=5
+	noise.fractal_gain=.48
 	var prev=[]
-	var ridges=[]
-	for j in 22:ridges.append(rng.randf_range(.68,1.08))
-	for i in 12:
-		var ring=[]
-		var t=i/11.
-		for j in 22:
-			var theta=TAU*j/22.
-			var rr=r*(1.-t)*ridges[j]*rng.randf_range(.91,1.07)
-			var pos=p+Vector3(offset*t+cos(theta)*rr,h*(t+sin(PI*t)*rng.randf_range(-.046,.046)),sin(theta)*rr)
-			ring.append(pos)
-		if i:
-			for j in 22:
-				var k=(j+1)%22
-				var pts=[prev[j],prev[k],ring[j],ring[j],prev[k],ring[k]]
+	for row in 22:
+		var t:=row/21.
+		var line=[]
+		for j in 401:
+			var angle:float=-2.08+j*.0104
+			var x:=angle*1.65
+			var fold:=noise.get_noise_2d(x*2.,t*1.35)
+			var massif:=noise.get_noise_2d(x,3.8)
+			var crest:=noise.get_noise_2d(x*3.4,8.5)
+			var peak:=(-.204 if layer==0 else -.082)+.079*absf(angle)+.15*massif+.032*crest
+			var radius:float=(2700. if layer==0 else 5400.)*(.46+.54*t+.08*fold+.12*massif)
+			var slope:=peak-(1.-t)*(.47+.1*fold)+.042*fold
+			var p=Vector3(sin(angle),slope,-cos(angle))*radius
+			line.append(p)
+			if row and j:
+				var pts=[prev[j-1],prev[j],line[j],line[j],line[j-1],prev[j-1]]
 				for n in [0,3]:
-					if i==11 and n==3:continue
 					var normal=(pts[n+1]-pts[n]).cross(pts[n+2]-pts[n]).normalized()
-					var ice=clampf((absf(normal.y)+.41*t-.76)*4.,0.,1.)
-					var color=Color("2b3c58").lerp(Color("becde4"),ice)
+					var ice=smoothstep(.57,.77,absf(normal.y)+.16*t+.12*crest)
+					var color=Color("364762").lerp(Color("96aacf"),ice)
 					for m in 3:vertex(pts[n+m],color)
-		prev=ring
+		prev=line

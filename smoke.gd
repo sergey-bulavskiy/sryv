@@ -10,6 +10,21 @@ func run():
 	root.add_child(node)
 	await process_frame
 	node.set_physics_process(false)
+	for open_mode in [true,false]:
+		node.freeride=open_mode
+		for track in 3:
+			node.t=track
+			node.c=(track+1)%3
+			node.setup()
+			var eye:Vector3=node.camera.position
+			for j in 17:
+				var point:=eye.lerp(node.car.position,j/16.)
+				assert(point.y>node.a.h(point.x,-point.z)+.35)
+			await process_frame
+	node.t=0
+	node.c=0
+	node.freeride=true
+	node.setup()
 	key(node,KEY_F2)
 	key(node,KEY_F2)
 	key(node,KEY_F3)

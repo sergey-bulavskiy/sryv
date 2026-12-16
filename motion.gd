@@ -41,23 +41,31 @@ func _init(t=0,c=0,open=false):
 
 # Broad diagonal ridges, bowls and rounded lips. Shared with snow.gdshader.
 func h(a:float,s:float)->float:
+	var wide:=.45*a+110.*tanh(.005*a) if freeride else a
+	var crest:=.027*wide+1.1*sin(.005*s+course)
+	var shoulder:=.5-.5*cos(crest)
+	var summit:=.5+.5*sin(.012*s+.009*a+course+.9*sin(.004*s))
+	var spur:=smoothstep(45.,115.,absf(a))*pow(shoulder,3.)*summit*summit*26.
 	if freeride:
-		var phase:=.016*a+.0018*s+course+.72*sin(.004*s)
-		var bank:=pow(.5+.5*cos(phase),3.)*(31.+9.*cos(.006*s+course))
-		var rolloff:=7.*sin(.009*s+.006*a+course)+2.*sin(.016*s-.011*a)
-		var z0:=s+110.+45.*sin(.009*a+course)
+		var outer:=smoothstep(220.,650.,absf(a))
+		var phase:=.0125*wide+.0018*s+course+.78*sin(.0036*s)*(1.-.85*outer)
+		var bank:=pow(.5+.5*cos(phase),3.)*(42.+10.*cos(.0055*s+course)-19.*outer)
+		var rolloff:=9.5*sin(.008*s+.006*a+course)+2.2*sin(.016*s-.011*a)
+		var z0:=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a)
 		var step0:=floorf(z0/490.)
 		var edge:=z0-490.*step0-245.
-		return -(.308+.025*course)*s+bank+rolloff-5.*step0-2.5*(1.+tanh(edge/26.))+.11*sin(.043*s+.037*a)
+		var edge_width:=34.+7.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s)
+		return -(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a)
 	var span:=384.-course*28.
-	var z:=s+46.+27.*sin(.006*a+.6*course)
+	var z:=s+46.+35.*sin(.006*a+.6*course)+62.*sin(.0035*s)+31.*sin(.005*s+.004*a)
 	var k:=floorf(z/span)
 	var r:=z-span*(k+.5)
 	var lip:=(1.68+.12*course)*(1.+.15*sin(.031*a+.011*s))
-	var swell:=4.7*sin(.012*s+course+.009*a)+1.6*sin(.019*s-.014*a)
-	var bowl:=7.*cos(.014*a+.004*s+course)*sin(.007*s)
-	var ridge:=pow(.5+.5*cos(.015*a-.0025*s+.5*course),4.)*17.*(.5-.5*cos(.007*s))
-	return -(.218+.038*course)*s+swell+bowl+ridge-3.5*k-1.75*(1.+tanh(r/19.))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a)
+	var swell:=6.*sin(.011*s+course+.008*a)+1.7*sin(.019*s-.014*a)
+	var bowl:=9.*cos(.012*a+.003*s+course)*sin(.007*s)
+	var ridge:=pow(.5+.5*cos(.011*a-.0025*s+.5*course),2.)*25.*(.57-.43*cos(.006*s))
+	var lip_width:=18.+4.*cos(.0035*s)+3.*cos(.005*s+.004*a)+3.*sin(.007*s)
+	return -(.228+.033*course)*s+swell+bowl+ridge+.58*spur*(1.-smoothstep(165.,315.,absf(a)))-3.5*k-1.75*(1.+tanh(r/lip_width))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a)
 
 func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	var m:float=MASS[model]
@@ -93,11 +101,11 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		downhill-=sd*force
 		across-=sx*force
 	landing=move_toward(landing,0.,dt*3.)
-	steer=lerpf(steer,turn,dt*6.8)
+	steer=lerpf(steer,turn,1.-exp(-dt*15.))
 	var lateral:=u*cs-v*sn
 	var forward:=maxf(0.,v*cs+u*sn)
 	slip=atan2(lateral,maxf(forward,6.))
-	var angle:=steer*(.025+.4/(1.+forward*forward*.008))
+	var angle:=steer*(.04+.42/(1.+forward*forward*.006))
 	var ax:=0.
 	var ay:=0.
 	if lift>.05:
@@ -110,6 +118,8 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		# Release braking immediately, then rebuild rear traction on snow.
 		var recovery_step:=(1.-HAND_GRIP)*dt/GRIP_RECOVERY_TIME
 		rear_grip_factor=HAND_GRIP if hand else move_toward(rear_grip_factor,1.,recovery_step)
+		# Extra lateral bite at speed. Keep handbrake slides and airborne motion free.
+		var assist:=absf(steer)*(.4+.9*smoothstep(8.,40.,forward))*inverse_lerp(HAND_GRIP,1.,rear_grip_factor)
 		# Axle slip angles, friction circle and reduced rear grip under braking.
 		for i in 2:
 			var lever:=base if i==0 else -base
@@ -121,6 +131,9 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 					drive=-cap*.78
 			var longitudinal:=clampf(drive,-.92*cap,.86*cap)
 			var limit:=sqrt(maxf(0.,cap*cap-longitudinal*longitudinal*.72))
+			# Retain a steering response over lightly loaded crests, only on contacting tyres.
+			var contact:=smoothstep(.0,.35,load[i])
+			limit+=assist*maxf(limit,contact*mu*4.2*smoothstep(20.,50.,forward))
 			var alpha:=atan2(lateral+spin*lever,maxf(forward,4.))-(angle if i==0 else 0.)
 			var corner:=-limit*tanh(alpha*(15. if i==0 else 17.))*minf(1.,forward*.4)
 			ax+=longitudinal
