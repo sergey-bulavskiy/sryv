@@ -7,14 +7,13 @@ func vertex(p,c):
 	st.add_vertex(p)
 var snow:ShaderMaterial
 var skyline:MeshInstance3D
+var range_material:=ShaderMaterial.new()
 func finish():
 	st.generate_normals()
 	var obj=MeshInstance3D.new()
 	obj.mesh=st.commit()
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	obj.material_override=mat
+	range_material.shader=preload("skyline.gdshader")
+	obj.material_override=range_material
 	skyline=obj
 	obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(obj)
@@ -58,6 +57,7 @@ func build(sim):
 	snow.shader=preload("snow.gdshader")
 	snow.set_shader_parameter("course",float(a.course))
 	snow.set_shader_parameter("freeride",a.freeride)
+	snow.set_shader_parameter("map_id",a.map_id)
 	snow.set_shader_parameter("goal",float(a.LENGTH[a.course]))
 	# Two-metre grid under the car. Increase spacing smoothly toward the horizon.
 	st=SurfaceTool.new()
@@ -89,7 +89,7 @@ func build(sim):
 
 func build_range(layer:int):
 	var noise=FastNoiseLite.new()
-	noise.seed=1234+a.course*91+layer*7
+	noise.seed=1234+a.course*91+layer*7+a.map_id
 	noise.frequency=1.
 	noise.fractal_octaves=5
 	noise.fractal_gain=.48

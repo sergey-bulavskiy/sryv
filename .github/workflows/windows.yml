@@ -48,7 +48,7 @@ jobs:
         if: env.EXPORT_GAME == 'true'
         with:
           name: Sryv-Windows-x64
-          path: builds/latest/*
+          path: builds/${{ steps.build.outputs.version }}/*
           if-no-files-found: error
   release:
     if: github.ref == 'refs/heads/main' && needs.windows.outputs.export_game == 'true'
@@ -74,6 +74,7 @@ jobs:
             exit 0
           fi
           test -s game/Sryv.exe
+          test -s game/handling.cfg
           zip -j "Sryv-$VERSION-Windows-x64.zip" game/*
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Срыв • Alpine $VERSION" \
             --notes "Windows x64. Распакуйте ZIP и запустите Sryv.exe. Enter начинает заезд, WASD управляют машиной. В отдельный EXE встроены игровые данные." \

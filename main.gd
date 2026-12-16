@@ -7,11 +7,13 @@ var car
 var world
 var camera=Camera3D.new()
 var freeride:=true
+var map_id:=randi_range(1,999999)
 var t:=0
 var c:=0
 var state:=0
 var view:=0
 var cy:=0.
+var start_y:=0.
 var fx=preload("effects.gd").new()
 var hud=CanvasLayer.new()
 var title
@@ -28,6 +30,11 @@ var record:=0.
 var fps
 var economy=false
 var settings=ConfigFile.new()
+var handling=preload("handling.gd").new()
+var notice:Label
+var notice_time:=0.
+var flow_label:Label
+var flow_meter:=ColorRect.new()
 const TRACK=["ЛИЛОВЫЙ ПЕРЕВАЛ","ХОЛОДНЫЙ ФРОНТ","ПОЛЯРНАЯ НОЧЬ"]
 const CARS=["ИСКРА   /   GT","ТИТАН   /   AWD","ВИХРЬ   /   RS"]
 func label(x,y,size,color=Color.WHITE):
@@ -67,15 +74,23 @@ func _ready():
 	settings.load("user://times.cfg")
 	fps=label(930,32,19)
 	fps.hide()
+	notice=label(490,90,20)
+	flow_label=label(42,95,24,Color("98ffdf"))
+	flow_meter.position=Vector2(42,134)
+	flow_meter.color=Color("69ffd2")
+	hud.add_child(flow_meter)
+	reload_handling(true)
 	economy=settings.get_value("video","eco",false)
 	setup()
 func setup():
 	fx.samples.clear()
 	fx.trail.clear_surfaces()
-	a=Sim.new(t,c,freeride)
+	a=Sim.new(t,c,freeride,map_id)
+	a.tuning=handling.values
 	cy=a.y
+	start_y=a.y
 	a.roll=atan((a.h(.84,0.)-a.h(-.84,0.))/1.68)
-	if not world or world.a.course!=t or world.a.freeride!=freeride:
+	if not world or world.a.course!=t or world.a.freeride!=freeride or world.a.map_id!=a.map_id:
 		if world:
 			remove_child(world)
 			world.queue_free()
@@ -87,6 +102,7 @@ func setup():
 		car.queue_free()
 		echo_car.queue_free()
 	world.skyline.position=Vector3.ZERO
+	world.range_material.set_shader_parameter("travel_km",Vector2.ZERO)
 	world.snow.set_shader_parameter("contact_patch",Vector4(0.,0.,0.,1.))
 	car=Car.new()
 	add_child(car)
@@ -96,32 +112,50 @@ func setup():
 	add_child(echo_car)
 	echo_car.build(c,a.BASE[c],true)
 	echo_car.hide()
-	record=settings.get_value(str("alpine06_",t,c),"time",0.)
-	best=settings.get_value(str("alpine06_",t,c),"path",[])
+	record=settings.get_value(str("alpine07_",t,c),"time",0.)
+	best=settings.get_value(str("alpine07_",t,c),"path",[])
 	path=[]
 	if state==0: show_preview()
 	car.reset_physics_interpolation()
 	menu()
 func show_preview():
 	# The camera is uphill of the start and can be on a higher lateral bank.
-	var ground:float=a.h(-5.25,-6.45)
-	camera.position=Vector3(-5.25,maxf(a.y+2.55,ground+2.15),6.45)
-	camera.look_at(car.position+Vector3.UP*.13)
-	camera.fov=41.
-	camera.rotate_object_local(Vector3.UP,deg_to_rad(13.))
+	var up:Vector3=car.basis.y
+	camera.position=car.position+car.basis*Vector3(-9.8,1.56,7.2)
+	var ground:float=a.h(camera.position.x,-camera.position.z)
+	camera.position.y=maxf(camera.position.y,ground+1.55)
+	camera.look_at(car.position+up*.1,up)
+	camera.fov=26.
+	camera.rotate_object_local(Vector3.UP,deg_to_rad(8.35))
 	camera.reset_physics_interpolation()
 func menu():
+	flow_label.hide()
+	flow_meter.hide()
 	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
 	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
 	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]
 	var pb="—" if not record else "%.2f с"%record
-	info.text=("TAB   /   ФРИРАЙД" if freeride else "TAB   /   НА ВРЕМЯ")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Свободный склон" if freeride else "Рекорд   "+pb)
-	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,a.peak*3.6,a.flight]
+	info.text=("TAB   /   ФРИРАЙД" if freeride else "TAB   /   НА ВРЕМЯ")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Спуск без финиша" if freeride else "Рекорд   "+pb)
+	if state==0 and freeride:info.text+="\nN   Новый склон   №%06d"%map_id
+	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n№%06d\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,map_id,a.peak*3.6,a.flight]
 	elif state>=2:info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полете   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
-	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\n\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
+	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\nF5    Применить handling.cfg\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
+func reload_handling(startup:=false):
+	var error:String=handling.reload_file()
+	if startup and error.is_empty():return
+	notice.text="F5   /   Настройки применены" if error.is_empty() else "handling.cfg   /   "+error
+	notice.modulate=Color.WHITE if error.is_empty() else Color("ff9966")
+	notice_time=3. if error.is_empty() else 7.
+	notice.show()
+
 func _input(e):
 	if not e is InputEventKey or not e.pressed or e.echo:return
 	var k=e.physical_keycode
+	if k==KEY_F5:reload_handling()
+	if k==KEY_N and freeride and state==0:
+		map_id=1+(map_id-1+randi_range(1,999998))%999999
+		setup()
+		return
 	if k==KEY_F3:fps.visible=not fps.visible
 	if k==KEY_F2:
 		economy=not economy
@@ -159,24 +193,30 @@ func _physics_process(dt):
 	cy=lerpf(cy,a.y+a.w*.075,dt*12.)
 	var dist=[8.,13.,4.5][view]
 	var pull=clampf(a.v/65.,0.,1.) if freeride and view!=2 else 0.
-	dist+=pull*4.5
+	dist+=pull*3.25
 	# Follow the travel direction without looking away from the car at high lateral speed.
 	var heading:=atan2(a.u,maxf(a.v,10.))
 	var behind:float=a.x-dist*sin(heading)*.8
 	var height=world_height(behind,a.d-dist)
 	var above=maxf(cy+[3.5,6.4,2.1][view],height+[2.75,4.6,1.5][view])
-	above+=pull*2.35
+	above+=pull*1.98
 	camera.position=Vector3(behind,above,-a.d+dist)
 	var ahead:float=a.x+18.*sin(heading)
 	var target=world_height(ahead,a.d+18)+1.85
 	camera.look_at(Vector3(ahead,lerpf(target,a.y-2.6,.32),-a.d-18))
-	world.skyline.position=Vector3(a.x,a.y-world.a.h(0.,0.)-.69,-a.d)
-	camera.fov=58.+a.v*.22
+	world.skyline.position=Vector3(a.x,a.y-start_y,-a.d)
+	world.range_material.set_shader_parameter("travel_km",Vector2(a.x,a.d)*.001)
+	camera.fov=55.+minf(a.v,100.)*.155
 	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
 	speed.text="%03d км/ч"%(a.v*3.6)
-	slide.text="В ПОЛЕТЕ   %.2f с"%a.air if a.air>.09 else ("СКОЛЬЖЕНИЕ   %.1f°"%absf(rad_to_deg(a.slip)) if absf(a.slip)>.04 else "СНЕГ    /    %d м"%a.d)
+	flow_label.visible=a.flow>0
+	flow_meter.visible=a.flow>0
+	if a.flow>0:
+		flow_label.text="ПОТОК  ×%d    +%.1f км/ч"%[a.flow,a.flow_bonus*3.6]
+		flow_meter.size=Vector2(258.*a.flow_time/6.,4.)
+	slide.text="В ПОЛЁТЕ    Нос %+.0f°    Крен %+.0f°"%[rad_to_deg(a.pitch),rad_to_deg(a.roll)] if a.air>.09 else ("СКОЛЬЖЕНИЕ   %.1f°"%absf(rad_to_deg(a.slip)) if absf(a.slip)>.04 else "СНЕГ    /    %d м"%a.d)
 	if freeride:
-		stats.text="ФРИРАЙД     /     %.2f с      •      %.2f км"%[a.clock,a.d*.001]
+		stats.text="%.2f с    /    %.2f км     ↓  %d м"%[a.clock,a.d*.001,start_y-a.y]
 		bar.hide()
 		return
 	bar.size=Vector2(get_viewport().get_visible_rect().size.x*a.d/Sim.LENGTH[t],5)
@@ -190,8 +230,8 @@ func _physics_process(dt):
 		state=3
 		if not record or a.clock<record:
 			record=a.clock
-			settings.set_value(str("alpine06_",t,c),"time",record)
-			settings.set_value(str("alpine06_",t,c),"path",path)
+			settings.set_value(str("alpine07_",t,c),"time",record)
+			settings.set_value(str("alpine07_",t,c),"path",path)
 			settings.save("user://times.cfg")
 		menu()
 func apply_quality():
@@ -205,5 +245,8 @@ func apply_quality():
 		if node is MeshInstance3D and node.visibility_range_end>0 and node.visibility_range_end<500:
 			node.visibility_range_end=300. if economy else 470.
 func _process(_dt):
+	if notice_time>0.:
+		notice_time-=_dt
+		if notice_time<=0.:notice.hide()
 	if fps.visible:
 		fps.text=("%d FPS   /   "%Engine.get_frames_per_second())+("ПРОИЗВОДИТЕЛЬНОСТЬ" if economy else "КАЧЕСТВО")

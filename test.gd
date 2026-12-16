@@ -7,6 +7,13 @@ class SteeringRun extends "motion.gd":
 
 func test_steering()->bool:
 	var passed:=true
+	for scenario in [[120.,1.,false],[300.,.65,false],[300.,1.,true]]:
+		var run:=SteeringRun.new(0,0,true)
+		run.v=scenario[0]/3.6
+		run.w=-run.v*.3
+		for i in 120:run.tick(1./120.,1.,0.,scenario[1],false)
+		if (run.drift>.8)!=scenario[2]:return false
+		if not scenario[2] and (run.rear_grip_factor<1. or absf(run.slip)>deg_to_rad(3.)):return false
 	for model in 3:
 		for direction in [-1.,1.]:
 			var car:=SteeringRun.new(0,model,true)
@@ -70,6 +77,19 @@ func test_rear_grip_recovery()->bool:
 	return true
 
 func _initialize():
+	var sim=preload("motion.gd")
+	var one=sim.new(0,0,true,817)
+	var two=sim.new(0,0,true,752)
+	var fixed=sim.new(0,0,false,817)
+	var other=sim.new(0,0,false,752)
+	var variation:=0.
+	for i in 50:
+		var d:=100.*i
+		if fixed.h(20.,d)!=other.h(20.,d):quit(1);return
+		var delta:float=one.h(20.,d)-two.h(20.,d)
+		variation=maxf(variation,absf(delta))
+		if absf(one.h(20.,d+.01)-one.h(20.,d))>.03:quit(1);return
+	if variation<10.:quit(1);return
 	if not test_steering():
 		printerr("Steering failed")
 		quit(1)

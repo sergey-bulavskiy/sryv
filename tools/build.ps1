@@ -59,6 +59,7 @@ try {
     [void](New-Item -ItemType Directory -Path $stage,$smoke)
     Invoke-CheckedGodot $root '--headless --editor --quit'
     Invoke-CheckedGodot $root '--headless -s test.gd'
+    Invoke-CheckedGodot $root '--headless -s flow_test.gd' '(?m)^FLOW PASS'
 
     Get-ChildItem -LiteralPath $root -Force | Where-Object {
         $_.Name -notlike '.*' -and $_.Name -notin 'builds','tools' -and $_.Extension -ne '.bundle'
@@ -75,7 +76,7 @@ try {
     if ($TestsOnly) { return }
 
     Invoke-CheckedGodot $root ('--headless --export-release Windows "' + $stage + '\Sryv.exe"')
-    foreach ($name in 'README.md','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt') {
+    foreach ($name in 'handling.cfg','README.md','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt') {
         Copy-Item -LiteralPath "$root\$name" -Destination $stage
     }
     $archive = "$temp\release.zip"
@@ -105,6 +106,9 @@ try {
     try {
         if (Test-Path -LiteralPath $latest) {
             Rename-Item -LiteralPath $latest -NewName "previous-$id"
+            if (Test-Path -LiteralPath "$previous\handling.cfg" -PathType Leaf) {
+                Copy-Item -LiteralPath "$previous\handling.cfg" -Destination $pending -Force
+            }
         }
         Rename-Item -LiteralPath $pending -NewName latest
     } catch {

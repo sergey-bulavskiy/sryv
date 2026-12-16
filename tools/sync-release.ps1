@@ -34,6 +34,9 @@ try {
     if (!(Test-ReleaseHash "$root\$zip" $zip)) { throw "Conflicting archive: $zip" }
     Expand-Archive -LiteralPath "$root\$zip" -DestinationPath "$temp\game"
     if (!(Test-ReleaseHash "$temp\game\Sryv.exe" 'Sryv.exe')) { throw 'EXE checksum failed.' }
+    if ([version]$version -ge [version]'0.7' -and !(Test-Path -LiteralPath "$temp\game\handling.cfg" -PathType Leaf)) {
+        throw 'Missing handling.cfg in release archive.'
+    }
     if (!(Test-Path -LiteralPath $folder)) {
         Copy-Item -LiteralPath "$temp\game" -Destination $folder -Recurse
     }
@@ -44,6 +47,9 @@ try {
             Rename-Item -LiteralPath $latest -NewName "previous-$id"
         }
         try {
+            if (Test-Path -LiteralPath "$backup\handling.cfg" -PathType Leaf) {
+                Copy-Item -LiteralPath "$backup\handling.cfg" -Destination "$temp\game" -Force
+            }
             Move-Item -LiteralPath "$temp\game" -Destination $latest
         } catch {
             if ((Test-Path -LiteralPath $backup) -and !(Test-Path -LiteralPath $latest)) {
@@ -51,6 +57,9 @@ try {
             }
             throw
         }
+    }
+    if (!(Test-Path -LiteralPath "$latest\handling.cfg") -and (Test-Path -LiteralPath "$temp\game\handling.cfg" -PathType Leaf)) {
+        Copy-Item -LiteralPath "$temp\game\handling.cfg" -Destination $latest
     }
     Write-Output "Alpine $version ready: $latest\Sryv.exe"
 } finally {

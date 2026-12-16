@@ -12,33 +12,66 @@ uniform float course;
 uniform float goal;
 uniform bool freeride;
 uniform vec4 contact_patch;
+uniform int map_id;
+float sample_cell(int i,int j){
+	uint n=(uint(i)*73856093u ^ uint(j)*19349663u ^ uint(map_id)*83492791u)&2147483647u;
+	n=((n^(n>>16u))*73244475u)&2147483647u;
+	n=((n^(n>>16u))*73244475u)&2147483647u;
+	return float(n&65535u)/32767.5-1.;
+}
+float field(float px,float pz){
+	int i=int(floor(px)),j=int(floor(pz));
+	vec2 t=smoothstep(vec2(0.),vec2(1.),fract(vec2(px,pz)));
+	return mix(mix(sample_cell(i,j),sample_cell(i+1,j),t.x),
+		mix(sample_cell(i,j+1),sample_cell(i+1,j+1),t.x),t.y);
+}
 float height_at(float a,float s){
+	float region=freeride ? field(a/360.+3.7,s/875.-.2) : 0.;
+	float local=freeride ? field(a/143.+.56,s/425.+.31) : 0.;
+	float shift=region*1.35+local*.45;
+	// A split ridge, a winding trough and alternating diagonal banks.
+	float bend=sin(.009*s+.7*sin(.004*s)+course+shift);
+	float ribs=.5+.5*cos(.052*a-.85*bend);
+	if(course==1. || (course==0. && !freeride)){
+		ribs=.5-.5*cos(.046*a-1.6*bend);
+	}else if(course==2.){
+		ribs=.5+.5*cos(.041*a+.006*s+.75*bend);
+	}
+	float reach=.5+.5*sin(.013*s+.008*a+course+1.1*bend+shift);
+	float ribs_height=ribs*ribs*(5.+8.*reach);
+	float relief=ribs_height*smoothstep(0.,120.,s)*(1.-.9*smoothstep(640.,1370.,s));
+	// Diagonal breakover with an easier shoulder to one side.
+	if(!freeride){
+		relief*=.44*(1.-smoothstep(45.,155.,abs(a)));
+	}
+	float ledge=s-410.-58.*course+32.*sin(.024*a+course)+65.*region;
+	relief-=(freeride ? 4. : 3.4-2.9*smoothstep(45.,155.,abs(a)))*tanh(ledge/(20.+3.*sin(.035*a+course)));
 	float wide=freeride ? .45*a+110.*tanh(.005*a) : a;
 	float crest=.027*wide+1.1*sin(.005*s+course);
 	float shoulder=.5-.5*cos(crest);
-	float summit=.5+.5*sin(.012*s+.009*a+course+.9*sin(.004*s));
+	float summit=.5+.5*sin(.008*s+.009*a+course+.71*sin(.003*s));
 	float spur=smoothstep(45.,115.,abs(a))*pow(shoulder,3.)*summit*summit*26.;
  if(freeride){
 	float outer=smoothstep(220.,650.,abs(a));
-	float phase=.0125*wide+.0018*s+course+.78*sin(.0036*s)*(1.-.85*outer);
+	float phase=.0125*wide+.0018*s+course+.76*sin(.003*s)*(1.-.85*outer)+region*.37;
 	float bank=pow(.5+.5*cos(phase),3.)*(42.+10.*cos(.0055*s+course)-19.*outer);
 	float rolloff=9.5*sin(.008*s+.006*a+course)+2.2*sin(.016*s-.011*a);
-	float z0=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a);
+	float z0=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a)+55.*region;
 	float step0=floor(z0/490.);
 	float edge=z0-490.*step0-245.;
-	float edge_width=34.+7.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s);
-	return -(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a);
+	float edge_width=37.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s);
+	return relief+15.*region+8.*local-(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a);
  }
 	float span=384.-course*28.;
 	float z=s+46.+35.*sin(.006*a+.6*course)+62.*sin(.0035*s)+31.*sin(.005*s+.004*a);
 	float k=floor(z/span);
 	float r=z-span*(k+.5);
 	float lip=(1.68+.12*course)*(1.+.15*sin(.031*a+.011*s));
-	float swell=6.*sin(.011*s+course+.008*a)+1.7*sin(.019*s-.014*a);
+	float swell=5.4*sin(.011*s+course+.008*a)+1.45*sin(.019*s-.014*a);
 	float bowl=9.*cos(.012*a+.003*s+course)*sin(.007*s);
 	float ridge=pow(.5+.5*cos(.011*a-.0025*s+.5*course),2.)*25.*(.57-.43*cos(.006*s));
 	float lip_width=18.+4.*cos(.0035*s)+3.*cos(.005*s+.004*a)+3.*sin(.007*s);
-	return -(.228+.033*course)*s+swell+bowl+ridge+.58*spur*(1.-smoothstep(165.,315.,abs(a)))-3.5*k-1.75*(1.+tanh(r/lip_width))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a);
+	return relief-(.228+.033*course)*s+swell+bowl+ridge+.58*spur*(1.-smoothstep(165.,315.,abs(a)))-3.5*k-1.75*(1.+tanh(r/lip_width))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a);
 }
 void vertex(){
  vec2 center=2.*floor(INV_VIEW_MATRIX[3].xz*.5);

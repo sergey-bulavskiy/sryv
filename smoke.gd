@@ -10,6 +10,21 @@ func run():
 	root.add_child(node)
 	await process_frame
 	node.set_physics_process(false)
+	var old_map:int=node.a.map_id
+	key(node,KEY_N)
+	assert(node.a.map_id!=old_map and node.world.snow.get_shader_parameter("map_id")==node.a.map_id)
+	var new_map:int=node.a.map_id
+	var height:float=node.a.h(12.,530.)
+	key(node,KEY_R)
+	assert(node.a.map_id==new_map and node.a.h(12.,530.)==height)
+	assert(node.handling.parse("steering = 1.45")=="")
+	assert(node.a.tuning.steering==1.45)
+	assert(not node.handling.parse("steering = 1.1\ngrip = 27").is_empty())
+	assert(node.a.tuning.steering==1.45)
+	key(node,KEY_F5)
+	assert(node.a.tuning.steering==1.2 and node.state==1)
+	key(node,KEY_ESCAPE)
+	key(node,KEY_ESCAPE)
 	for open_mode in [true,false]:
 		node.freeride=open_mode
 		for track in 3:
