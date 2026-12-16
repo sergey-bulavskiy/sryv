@@ -1,0 +1,41 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.8 and Windows release template
+        shell: pwsh
+        run: |
+          $base = 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable'
+          Set-Location $env:RUNNER_TEMP
+          foreach ($item in 'win64.exe.zip','export_templates.tpz') {
+            $file = "Godot_v4.8-stable_$item"
+            curl.exe -fsSL --retry 3 "$base/$file" -o $file
+            if ($LASTEXITCODE) { throw "Download failed for $item" }
+          }
+          Expand-Archive Godot_v4.8-stable_win64.exe.zip -DestinationPath engine
+          $dest = "$env:APPDATA\Godot\export_templates\4.8.stable"
+          New-Item -ItemType Directory -Force $dest
+          7z e Godot_v4.8-stable_export_templates.tpz templates/windows_release_x86_64.exe "-o$dest"
+          if (!(Test-Path "$dest\windows_release_x86_64.exe")) { throw 'Missing template' }
+      - name: Test and export
+        shell: pwsh
+        run: |
+          $title = Get-Content README.md -First 1
+          if ($title -notmatch 'Alpine ([0-9.]+)') { throw 'Missing version' }
+          ./tools/build.ps1 -Version $Matches[1] -Godot "$env:RUNNER_TEMP\engine\Godot_v4.8-stable_win64_console.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sryv-Windows-x64
+          path: builds/latest/*
+          if-no-files-found: error
