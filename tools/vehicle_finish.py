@@ -1,4 +1,4 @@
-"""Vertex contact shading for the two Blender cars. Run before glTF export."""
+"""Vertex contact shading for the Blender cars. Run before glTF export."""
 import bpy
 from math import cos, sin, sqrt
 from mathutils import Vector

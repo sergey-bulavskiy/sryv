@@ -118,7 +118,7 @@ func _ready():
 	inspect_hint=label(507,658,17)
 	inspect_hint.text="ЛКМ   Вращать     •     Колесо   Масштаб     •     Пробел   Осмотр     •     F1   Авторы"
 	credits=label(507,35,16)
-	credits.text="Car Concept — Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH\nCC BY 4.0   creativecommons.org/licenses/by/4.0/\ngithub.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept\nАдаптация кузова, материалов, логотипов и колёс для «Срыв»\nSnowy Field — Andreas Mischok, Poly Haven, CC0"
+	credits.text="Искра GT, Титан AWD, Вихрь RS — модели «Срыв» (Blender)\nSnowy Field — Andreas Mischok, Poly Haven, CC0"
 	credits.hide()
 	flow_label=label(42,95,24,Color("98ffdf"))
 	flow_meter.position=Vector2(42,134)

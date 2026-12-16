@@ -1,4 +1,7 @@
-"""Original Vikhr fastback. Run Blender -b -t 4 -P tools/model_rs.py."""
+"""Original Vikhr fastback. Run Blender -b -t 4 -P tools/model_rs.py.
+Append -- --clay for three monochrome body previews without export.
+Reference https://newsroom.porsche.com/dam/jcr%3A2ce145ce-3b81-4e71-be41-2b617187ba6d/S19_2630.pdf
+"""
 import bpy
 from math import sin, cos, pi, sqrt
 from mathutils import Vector
@@ -112,9 +115,14 @@ def profile(rows,y):
         return 2*x*z/(x+z) if x*z>0 else 0
     return [a[c]+(b[c]-a[c])*t*t*(3-2*t)+h*t*(1-t)*((1-t)*slope(i,c)-t*slope(i+1,c)) for c in range(1,len(a))]
 
-# Cross sections through the crown and outer shoulder. The planform bends
-# toward the centre as it rolls around the ends of the car.
+# Rails sampled against the axle centres in the Porsche 718 GT4
+# dimension sheet S19_2630. Distances in metres, nose along +Y.
+# Each station gives crown height, roof edge (x,z), belt (x,z),
+# fender crest (x,z) and maximum section width. All surfaces share
+# common guides, including the glazing and its painted returns.
 from math import exp
+from functools import lru_cache
+
 def clamp(t):
     return min(1,max(0,t))
 
@@ -122,123 +130,176 @@ def eased(t):
     t=clamp(t)
     return t*t*(3-2*t)
 
-hull=[(-2.20,.948,.801,.792),(-2.17,.958,.839,.83),
-      (-2.09,.973,.86,.852),(-1.81,.983,.84,.891),
-      (-1.36,.992,.851,.924),(-.96,.965,.854,.907),
-      (-.51,.918,.846,.873),(.09,.901,.822,.852),
-      (.59,.919,.782,.848),(1.22,.974,.728,.873),
-      (1.52,.962,.69,.853),(1.78,.945,.637,.789),
-      (2.03,.921,.592,.707),(2.15,.894,.556,.654),
-      (2.187,.881,.523,.605),(2.2,.875,.486,.555)]
+rails=[
+ (-2.14,.757,.480,.759,.649,.753,.729,.746,.822),
+ (-2.11,.794,.484,.791,.652,.785,.738,.761,.835),
+ (-2.04,.817,.489,.817,.669,.802,.749,.785,.852),
+ (-1.84,.846,.492,.851,.680,.850,.768,.846,.874),
+ (-1.62,.908,.498,.914,.689,.906,.770,.899,.890),
+ (-1.33,1.015,.519,.992,.699,.920,.766,.928,.901),
+ (-1.12,1.095,.548,1.030,.719,.917,.775,.924,.899),
+ (-.975,1.141,.575,1.060,.736,.910,.789,.913,.889),
+ (-.80,1.185,.599,1.109,.748,.895,.799,.898,.876),
+ (-.57,1.238,.623,1.157,.757,.877,.805,.875,.862),
+ (-.32,1.264,.633,1.192,.765,.866,.809,.863,.854),
+ (-.16,1.269,.638,1.197,.769,.862,.811,.859,.852),
+ ( .02,1.257,.646,1.180,.772,.855,.815,.853,.852),
+ ( .17,1.222,.662,1.133,.775,.850,.817,.850,.855),
+ ( .39,1.104,.700,.994,.776,.847,.818,.848,.860),
+ ( .59,.974,.731,.870,.774,.843,.817,.849,.868),
+ ( .72,.875,.697,.826,.753,.841,.803,.851,.875),
+ ( .91,.819,.605,.808,.704,.846,.779,.861,.884),
+ (1.24,.784,.513,.800,.643,.855,.731,.862,.890),
+ (1.51,.737,.488,.757,.626,.814,.714,.829,.883),
+ (1.74,.676,.474,.691,.618,.740,.694,.761,.865),
+ (1.96,.598,.452,.602,.603,.635,.679,.651,.835),
+ (2.12,.526,.441,.535,.579,.561,.656,.573,.803),
+ (2.17,.498,.430,.500,.562,.524,.644,.535,.786),
+ (2.19,.464,.427,.465,.556,.483,.641,.494,.778)]
+
+@lru_cache(None)
+def section(y):
+    return profile(rails,y)
+
 def side(s,p,offset=0):
     return (s*(p[0]+offset),p[1],p[2])
 
+def plan(y,x):
+    end=eased((abs(y)-1.65)/.64)
+    return y-(.215 if y>0 else -.176)*end*(x/.82)**3
+
+def bez(a,b,c,d,u):
+    v=1-u
+    return v**3*a+3*u*v*(v*b+u*c)+u**3*d
+
+# Crown, wraparound windscreen and backlight. Bend the centre of the
+# glass forward between the pillars without moving the sill or axles.
+def crown(y,u):
+    h,a,b,*_=section(y)
+    q=eased((y+.22)/.87)*(1-eased((y-.65)/.78))
+    v=y+.242*q*(1-u*u)-.114*eased((-y-.41)/.69)*(1-eased((-y-1.10)/.52))*(1-u*u)
+    x=a*u
+    z=h+(b-h)*(.76*u*u+.24*u**8)
+    return x,plan(v,x),z
+
+def window(y,u):
+    h,a,b,c,d,*_=section(y)
+    cabin=eased((y+1.48)/.54)*(1-eased((y-.54)/.25))
+    x=a+(c-a)*u+.011*cabin*sin(pi*u)
+    z=b+(d-b)*u+.006*sin(pi*u)
+    return x,plan(y,x),z
+
+def deck(y,u):
+    _,a,b,c,d,k,l,w=section(y)
+    x=c+(k-c)*u
+    return x,plan(y,x),d+(l-d)*u*(2-u)
+
+def shoulder(y,u):
+    *_,k,l,w=section(y)
+    x=bez(k,k+(w-k)*.64,w-.004,w,u)
+    return x,plan(y,x),l-(.088+.036*eased((abs(y)-1.45)/.65))*u*u
+
 def skin(y,t):
-    w,z,h=profile(hull,y)
-    a=abs(t)
-    q=clamp((abs(y)-1.69)/.51)
-    x=w*t*(1-.086*q**2*a**3)
-    v=y-(.148 if y>0 else -.148)*a**3*q**2
-    ramp=eased((a-.49)/.415)
-    hood=eased((y-.78)/.42)*eased((2.19-y)/.4)
-    z+= (h-z)*ramp-.019*a*a-.068*a**29
-    z+=hood*(.021*exp(-((a-.48-.105*(1.55-y))/.052)**2)-.026*exp(-((a-.669)/.103)**2))
-    return x,v,z
+    if t<=.56:return crown(y,t/.56)
+    if t<=.72:return window(y,(t-.56)/.16)
+    if t<=.82:return deck(y,(t-.72)/.1)
+    return shoulder(y,(t-.82)/.18)
 
 def opening(y):
-    d=abs(abs(y)-1.27)
-    return .345+sqrt(max(0,.381**2-d*d)) if d<=.38101 else .135
+    d=abs(abs(y)-1.242)
+    return .345+sqrt(max(0,.376**2-d*d))
+
+# Recess the entire side blade behind the trailing edge of the door.
+# The intake is the steep part of its return into the rear haunch.
+def inlet_edge(z):
+    return -.38-.49*(z-.25)-.021*sin(9*(z-.25))
 
 def bodyside(y,z):
-    w,v,h=skin(y,1)
-    q=clamp((abs(y)-1.69)/.51)
-    r=sqrt((abs(y)-1.27)**2+max(0,z-.345)**2)
-    d=h-z
-    sill=eased((z-.14)/.24)
-    scoop=exp(-((y+.31)/.695)**4)*exp(-((z-.34-.12*y)/.143)**2)
-    x=w-.048*(1-sill)-.026*eased(d/.21)+.007*exp(-((d-.038)/.014)**2)
-    x+=.023*eased((.458-r)/.057)-.054*scoop
-    x-=.019*q*(1-sill)
-    x+=.012*exp(-((z-.215)/.032)**2)*eased((.97-abs(y))/.35)
-    return x,v,z
+    w,v,h=shoulder(y,1)
+    d=max(0,h-z)
+    r=sqrt((abs(y)-1.242)**2+max(0,z-.345)**2)
+    belly=eased((.98-abs(y))/.44)
+    x=w-.045*eased(d/.58)-.018*eased((.26-z)/.11)
+    x+=.003*eased((.480-r)/.102)*eased(d/.078)
+    x-=.027*belly*eased((.681-z-.027*y)/.06)*eased((z-.236)/.106)
+    x+=.016*belly*exp(-((z-.249)/.034)**2)
+    f=y-inlet_edge(z)
+    x-=.078*eased((.696-z)/.097)*eased((z-.243)/.145)*eased((f+.187)/.096)*(1-eased((f+.089)/.125))
+    taper=eased((abs(y)-1.67)/.47)
+    return x-.021*taper*eased(d/.28),v+(.080 if y<0 else -.029)*taper*eased((.43-z)/.3),z
 
 def flank(y,f):
     low=opening(y)
-    return bodyside(y,low+(skin(y,1)[2]-low)*f)
+    return bodyside(y,low+(shoulder(y,1)[2]-low)*f)
 
-arcs=[[e*1.27+.381*sin(a) for a in span(-pi/2,pi/2,42)] for e in (-1,1)]
-runs=[span(-2.2,-1.651,30),span(-.889,.889,54),span(1.651,2.2,32)]
+arcs=[[e*1.242+.376*sin(a) for a in span(-pi/2,pi/2,40)] for e in (-1,1)]
+runs=[span(-2.14,-1.618,22),span(-.866,.866,72),span(1.618,2.19,32)]
 ys=runs[0][:-1]+arcs[0][:-1]+runs[1][:-1]+arcs[1][:-1]+runs[2]
-ts=span(0,.95,38)+[.968,.981,.991,.996,1]
-fs=span(0,.9,14)+[.947,.981,1]
-surface(P,[[skin(y,t) for t in [-f for f in ts[:0:-1]]+ts] for y in ys],(0,0,1))
-oval(K,(0,0,.303),(.662,2.045,.17),24,8,.23)
+ts=span(0,.56,19)[:-1]+span(.56,.72,10)[:-1]+span(.72,.82,6)[:-1]+span(.82,1,13)
+fs=span(0,1,21)
+oval(K,(0,0,.303),(.608,1.94,.17),24,8,.23)
+
 for s in (-1,1):
-    surface(P,[[side(s,flank(y,f)) for f in fs] for y in ys],(s,0,0))
-    for run in runs:
+    for lo,hi,m in [(-2.14,-1.38,P),(-1.38,-1.315,B),(-1.315,-.62,G),(-.62,-.577,B),(-.577,.093,P),(.093,.143,B),(.143,.611,G),(.611,.688,B),(.688,2.19,P)]:
+        path=[lo]+[y for y in ys if lo<y<hi]+[hi]
+        for a,b,metal in [(0,.924,m),(.924,.953,B if m==G else m),(.953,1,P)]:
+            surface(metal,[[side(s,crown(y,u)) for u in span(a,b,20 if a==0 else 2)] for y in path],(0,0,1))
+    # Quarterlight tapers at both ends, with the C pillar wrapping down
+    # to the shoulder and a canted divider just behind the seat.
+    def bounds(y):
+        rear=clamp((-.56-y)/.394)**2
+        front=eased((y-.36)/.235)
+        return .055+.081*rear+.08*front,.94-.512*rear-.32*front
+    for lo,hi,m in [(-2.14,-.953,P),(-.953,-.926,B),(-.926,-.55,G),(-.55,-.505,B),(-.505,.553,G),(.553,.588,B),(.588,2.19,P)]:
+        path=[lo]+[y for y in ys if lo<y<hi]+[hi]
+        for i,metal in enumerate([P,B,m,B,P] if m!=P else [P]*5):
+            def quarter(y,f):
+                a,b=bounds(y)
+                div=[0,a,a+.043,b-.043,b,1]
+                u=div[i]+f*(div[i+1]-div[i])
+                return side(s,window(y+.078*(u-.5)*eased((.31-abs(y+.526))/.25)+.122*max(0,u-.22)*eased((-.75-y)/.19)*eased((y+1.4)/.36)*(1-eased((u-.56)/.44)),u))
+            surface(metal,[[quarter(y,f) for f in span(0,1,10 if i in (0,2,4) else 2)] for y in path],(s,0,.15))
+    surface(P,[[side(s,skin(y,t)) for t in ts if t>=.72] for y in ys],(0,0,1))
+    surface(P,[[side(s,flank(y,f)) for f in fs] for y in ys if y<=-.86599],(s,0,0))
+    surface(P,[[side(s,flank(y,f)) for f in fs] for y in ys if y>=.86599],(s,0,0))
+    # Use a UV grid aligned to the changing aperture rather than laying
+    # a black patch over the door. The two lips have 90 mm of relief.
+    def blade(z,i):
+        cut=inlet_edge(z)
+        back=-.866
+        front=.866
+        width=eased((z-.31)/.107)*eased((.66-z)/.067)
+        edges=[back,cut-.188,cut-.115-.046*width,cut-.087+.021*width,cut+.052,front]
+        return [side(s,bodyside(y,z)) for y in span(edges[i],edges[i+1],[10,3,7,9,36][i])]
+    for i in range(5):
+        for lo,hi in [(.135,.335),(.335,.618),(.618,.715)]:
+            surface(K if i==2 and lo==.335 else P,[blade(z,i) for z in span(lo,hi,round((hi-lo)*88))],(s,0,0))
+    surface(P,[[side(s,bodyside(y,z)) for z in span(.715,shoulder(y,1)[2],5)] for y in runs[1]],(s,0,0))
+    for run in (runs[0],runs[2]):
         surface(P,[[side(s,bodyside(y,z)) for z in span(.135,.345,9)] for y in run],(s,0,0))
     for arc in arcs:
         edge=[bodyside(arc[0],z) for z in span(.135,.345,9)[:-1]]
         edge+=[flank(y,0) for y in arc]
         edge+=[bodyside(arc[-1],z) for z in span(.345,.135,9)[1:]]
-        tube(P,[side(s,p) for p in edge],.006)
+        tube(P,[side(s,p) for p in edge],.004)
         surface(K,[[side(s,p,d) for d in (0,-.339)] for p in edge],(0,0,-1))
-        surface(K,[[side(s,(.615,y,z)) for z in (.135,opening(y)+.002)] for y in arc],(s,0,0))
-    surface(C,[[side(s,(.844-.011*cos(3*y)+dx,y,z+.035*abs(y)**5)) for dx,z in [(-.16,.11),(.044,.11),(.048,.127),(.012,.153),(-.062,.193)]] for y in span(-.892,.892,28)],(0,0,-1))
-    # Cut line running from the scuttle across the front clamshell.
-    tube(K,[skin(y,s*(.746-.223*(y-.74)/1.34)) for y in span(.74,2.08,48)],.003)
-    tube(K,[skin(2.08,s*t) for t in span(0,.523,22)],.003)
-    path=[(.64,1),(.67,.84),(.69,.33),(.62,.15),(.55,.12),(-.38,.12),(-.461,.16),(-.556,.55),(-.68,.78),(-.69,1)]
-    tube(K,[side(s,flank(a+(b-a)*t,c+(d-c)*t),.002) for (a,c),(b,d) in zip(path,path[1:]) for t in span(0,1,7)[:-1]],.003)
-    oval(B,side(s,flank(-.49,.806),.004),(.012,.082,.016),16,6,.58)
-    oval(P,side(s,flank(-.49,.812),.011),(.007,.073,.009),16,6,.55)
-    # NACA-style side scoop with curved lower sill
-    def inlet(a,b,d):
-        y=-.842+(.055+.173*sin(pi*b)**.75)*a+.022*b
-        z=.224+.318*b+.025*a
-        return side(s,bodyside(y,z),d)
-    surface(K,[[inlet(a,b,.006) for a in span(0,1,13)] for b in span(0,1,24)],(s,0,0))
-    surface(C,[[inlet(a,b,d) for a,d in [(.846,.007),(.97,.023),(1.04,.002)]] for b in span(0,1,24)],(s,0,0))
-    for j in range(3):
-        tube(C,[inlet(a,.24+.114*j,.019) for a in span(0,.92,12)],.009)
-    for i in range(3):
-        y=1.145+i*.062
-        surface(B,[[Vector(skin(v,s*t))+Vector((0,0,dz)) for t in span(.372,.476,19)] for v,dz in [(y,.003),(y+.035,.012),(y+.049,.002)]],(0,0,1))
-
-# Curved screen edges, roof rails and steeply raked quarter glass.
-roof=[(-1.83,.792,.635,.804),(-1.41,.954,.633,.817),(-.78,1.197,.598,.818),
-      (-.39,1.267,.607,.813),(-.09,1.293,.621,.809),(.11,1.277,.63,.807),
-      (.31,1.206,.65,.806),(.81,.914,.711,.797),(1.095,.726,.742,.765)]
-def canopy(y,f):
-    h,w,b=profile(roof,y)
-    bend=.174 if y>0 else -.154
-    return w*f,y-bend*f*f*eased(abs(y)/1.21),h-.058*f*f-.023*f**14
-
-def window(y,f):
-    h,w,b=profile(roof,y)
-    a,v,z=canopy(y,1)
-    bottom=skin(v,.86)[2]-.047
-    return b+(a-b)*f+.016*sin(pi*f),v,bottom+(z-bottom)*f
-
-for a,b,m in [(-1.83,-1.58,P),(-1.58,-1.51,B),(-1.51,-.668,G),(-.668,-.607,B),(-.607,.121,P),(.121,.174,B),(.174,.88,G),(.88,1.095,B)]:
-    surface(m,[[canopy(y,f) for f in span(-1,1,38)] for y in span(a,b,1+int((b-a)*34))],(0,0,1))
-for s in (-1,1):
-    for a,b,m in [(-1.83,-.932,P),(-.932,-.904,B),(-.904,-.493,G),(-.493,-.422,B),(-.422,.747,G),(.747,1.095,P)]:
-        def border(y):
-            return .128+.318*eased((-y-.49)/.50)+.138*eased((y-.48)/.317)
-        def panel_edge(y,f):
-            return [0,border(y),border(y)+.045,.926-.094*eased((-y-.82)/.116),1][f]
-        for j,mm in enumerate([P,B,m,B] if m!=P else [P]):
-            def part(y,f):
-                return panel_edge(y,j)*(1-f)+panel_edge(y,j+1)*f if m!=P else f
-            surface(mm,[[side(s,window(y,part(y,f))) for f in span(0,1,5)] for y in span(a,b,2+int((b-a)*37))],(s,0,0))
-    tube(P,[side(s,canopy(y,1)) for y in span(-1.58,.878,70)],.017,10)
-    tube(B,[side(s,window(v,border(v)+.043)) for v in span(-.928,.748,54)],.008)
-    tube(B,[(s*.755,.535,.854),(s*.9,.502,.906),(s*.966,.484,.919)],.023,12)
-    oval(B,(s*.968,.471,.939),(.118,.08,.049))
-    oval(P,(s*.974,.482,.957),(.116,.08,.04))
-    tube(S,[(s*(.981+.086*sin(a)),.476+.083*cos(a),.932+.006*sin(a)) for a in span(0,1.31,13)],.004)
-    oval(S,(s*.969,.41,.936),(.089,.019,.036))
+        surface(K,[[side(s,(.55,y,z)) for z in (.135,opening(y)+.002)] for y in arc],(s,0,0))
+    surface(C,[[side(s,(.803-.017*cos(3*y)+dx,y,z)) for dx,z in [(-.16,.11),(.044,.11),(.048,.127),(.012,.153),(-.062,.193)]] for y in span(-.866,.866,28)],(0,0,-1))
+    # Clamshell shut lines and door perimeter.
+    tube(K,[side(s,crown(y,.98-.127*(y-.688))) for y in span(.688,2.106,70)],.003)
+    tube(K,[side(s,crown(2.106,t)) for t in span(0,.80,22)],.003)
+    for y,end in [(.537,.695),(-.51,-.565)]:
+        tube(K,[side(s,skin(y+(end-y)*u,.72+.28*u)) for u in span(0,1,20)],.003)
+    path=[(.695,shoulder(.695,1)[2]),(.726,.673),(.732,.541),(.718,.275),(.693,.249),(-.194,.249),(-.288,.26),(-.369,.291),(-.415,.327)]
+    path+=[(inlet_edge(z)+.017,z) for z in span(.35,.634,22)]
+    path+=[(-.559,.685),(-.565,shoulder(-.565,1)[2])]
+    tube(K,[side(s,bodyside(a+(b-a)*t,c+(d-c)*t),.002) for (a,c),(b,d) in zip(path,path[1:]) for t in span(0,1,8)[:-1]],.003)
+    oval(B,side(s,bodyside(-.403,.704),.002),(.014,.117,.022),16,6,.58)
+    oval(P,side(s,bodyside(-.403,.71),.012),(.014,.112,.015),16,6,.55)
+    tube(B,[(s*.775,.445,.833),(s*.85,.428,.898),(s*.897,.422,.925)],.024,12)
+    oval(B,(s*.888,.415,.941),(.108,.077,.048))
+    oval(P,(s*.888,.427,.958),(.109,.078,.042))
+    oval(S,(s*.889,.361,.936),(.084,.017,.031))
 
 flush('Shell')
 for s in (-1,1):
@@ -249,17 +310,11 @@ for s in (-1,1):
         oval(K,(s*.36+k*.082,-.418,1.004),(.048,.019,.026))
         oval(B,(s*.36+k*.2,-.282,.829),(.061,.108,.178))
 # Lined cockpit tub and rear parcel shelf
-def lining(y,t):
-    v=y+.22*t*t*eased(-y/1.38)-(.222*t*t+.117*t**8)*eased(y/.92)
-    return Vector(skin(v,t*(.848-.236*eased((-v-.53)/.668)-.081*eased(v/.9))))+Vector((0,0,.006))
-surface(K,[[lining(y,t) for t in span(-1,1,40)] for y in span(-1.459,.944,46)],(0,0,1))
+surface(K,[[(.737*t,y,.817-.032*t*t) for t in span(-1,1,24)] for y in span(-1.215,.63,28)],(0,0,1))
 oval(L,(0,-.95,.889),(.537,.354,.042),28,8,.49)
 for s in (-1,1):
     for i in range(7):
         tube(B,[(s*.235,-.86-i*.035,.943),(s*.514,-.86-i*.035,.943)],.007)
-    for f in (.055,.95):
-        tube(B,[side(s,window(v,f)) for v in span(-.897,.706,42)],.01)
-    tube(B,[side(s,canopy(v,.953)) for v in span(-1.389,.875,44)],.009)
     oval(B,(s*.348,.182,.875),(.25,.275,.047),16,8,.48)
 oval(L,(0,.542,.831),(.698,.193,.054))
 tube(B,[(-.365+.163*cos(a),.315-.044*sin(a),.894+.153*sin(a)) for a in span(0,2*pi,32)],.018,10)
@@ -269,14 +324,16 @@ oval(B,(0,.22,1.15),(.119,.027,.036),16,6,.47)
 flush('Interior')
 # Curved bumpers. Each aperture includes its own return and recessed core.
 for e in (-1,1):
-    end=e*2.2
+    end=2.19 if e==1 else -2.14
     def fascia(t,z,d=0):
         x,v,h=skin(end,t)
         w,_,top=skin(end,1)
-        inset=bodyside(end,z)[0]-w
+        bx,by,_=bodyside(end,z)
+        inset=bx-w
+        v+=(by-skin(end,1)[1])*t**4
         lower=eased((.354-z)/.229)
-        bow=.033*eased((h-z)/.197)-.069*lower
-        return s*(x+inset*t**4),v+e*(bow*(1-t**4)+d),z
+        bow=(.021 if e>0 else .033)*eased((h-z)/.197)-(.057 if e>0 else .069)*lower
+        return s*(x+inset*t**4),v+e*(bow*(1-t**4)+d*(1-.82*t**8)),z
     for s in (-1,1):
         def row(f):
             return [fascia(t,.345+(skin(end,t)[2]-.345)*f) for t in ts]
@@ -285,10 +342,10 @@ for e in (-1,1):
             x,v,h=fascia(t,.135)
             return x+s*t*d,v+e*d*(1-t**4),z
         if e>0:
-            surface(C,[[splitter(t,z,d) for t in ts] for z,d in [(.151,0),(.137,.091),(.113,.098),(.108,-.14)]],(0,e,0))
-            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.097,.105),(.026,.11),(.025,.128),(-.048,.163)]] for y in span(1.655,2.2,20)],(s,0,0))
+            surface(C,[[splitter(t,z,d) for t in ts] for z,d in [(.151,0),(.137,.065),(.113,.073),(.108,-.14)]],(0,e,0))
+            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.097,.105),(.026,.11),(.025,.128),(-.048,.163)]] for y in span(1.618,2.19,20)],(s,0,0))
         else:
-            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.162,.109),(.014,.11),(.018,.126),(-.027,.149)]] for y in span(-2.2,-1.655,20)],(s,0,0))
+            surface(C,[[side(s,bodyside(y,.135),d)[:2]+(z,) for d,z in [(-.162,.109),(.014,.11),(.018,.126),(-.027,.149)]] for y in span(-2.14,-1.618,20)],(s,0,0))
         def slot(rows,metal=C):
             def ring(a,b,z,d):
                 return [fascia(t,z,d) for t in span(a,b,24)]
@@ -309,28 +366,37 @@ for e in (-1,1):
             for j in range(3):
                 z=.226+j*.05
                 surface(A,[[fascia(t,z+dz,d) for t in span(.55-j*.018,.916,23)] for dz,d in [(-.009,.008),(.004,.024),(.01,.009)]],(0,e,0))
-            # Headlamp bezels follow the bonnet in both directions.
-            def lamp(a,b,d):
-                t=.494+.444*a
-                y=2.194-.087*a*a-.009*a-b*(.041+.173*sin(pi*a)**.65)
-                x,v,z=skin(y,t)
-                return s*x,v+d*.56,z+d*.83
-            for m,lo,hi,d in [(B,0,1,.005),(A,.145,.851,.008),(B,.185,.808,.01),(H,.066,.148,.014)]:
-                surface(m,[[lamp(a,b,d) for a in span(0,1,32)] for b in span(lo,hi,8)],(0,1,1))
-            for b in (0,1):
-                tube(C,[lamp(a,b,.006) for a in span(0,1,39)],.006)
-            for a in (0,1):
-                tube(C,[lamp(a,b,.006) for b in span(0,1,8)],.005)
-            for j in range(3):
-                a=.304+j*.19
-                surface(S,[[lamp(u,b,.014) for u in span(a-.078,a+.078,6)] for b in span(.24,.774,4)],(0,1,1))
-                surface(H,[[lamp(u,b,.017) for u in span(a-.048,a+.048,5)] for b in span(.326,.612,3)],(0,1,1))
+            # Sweep almond-shaped optics back over each fender. Each
+            # nested contour follows the local curvature of the hood.
+            def lightpoint(u,v,d):
+                y=1.893+.199*v-.038*u
+                x=.644+.119*u-.047*v
+                lo,hi=.56,1.
+                for _ in range(13):
+                    t=(lo+hi)*.5
+                    if skin(y,t)[0]<x:lo=t
+                    else:hi=t
+                _,q,z=skin(y,t)
+                return s*x,q+d*.47,z+d*.89
+            def lamp(a,r,d):
+                u=cos(a)*r
+                v=sin(a)*r
+                return lightpoint(u*(1-.18*v),v,d)
+            for m,lo,hi,d in [(B,.001,1,.005),(A,.857,.913,.009),(H,.788,.851,.012)]:
+                surface(m,[[lamp(a,r,d) for a in span(0,2*pi,48)] for r in span(lo,hi,12 if m==B else 2)],(0,1,1))
+            for j in (-1,1):
+                def optic(a,r,d):
+                    u=cos(a)*r
+                    v=sin(a)*r
+                    return lightpoint(.330*j+.275*u,.245*v+.07*j,d)
+                for m,lo,hi,d in [(A,.001,1,.012),(H,.001,.702,.015)]:
+                    surface(m,[[optic(a,r,d) for a in span(0,2*pi,22)] for r in span(lo,hi,4)],(0,1,1))
         else:
             # Continuous plate fitted once across the centre line
             if s==1:
-                oval(C,(0,-2.241,.45),(.292,.018,.089),36,12,.24)
-                oval(K,(0,-2.255,.45),(.277,.013,.077),36,12,.24)
-            oval(A,(s*.238,-2.269,.45),(.006,.004,.006),8,4)
+                oval(C,(0,-2.181,.45),(.292,.018,.089),36,12,.24)
+                oval(K,(0,-2.195,.45),(.277,.013,.077),36,12,.24)
+            oval(A,(s*.238,-2.209,.45),(.006,.004,.006),8,4)
             slot([(.581,.809,.323),(.547,.851,.36),(.624,.897,.51),(.668,.877,.53)])
             for j in range(4):
                 tube(C,[fascia(t,.362+j*.042,.02) for t in span(.549+j*.026,.842+j*.011,14)],.009)
@@ -339,13 +405,13 @@ for e in (-1,1):
             for j in range(16):
                 a=.412+j*.033
                 surface(R,[[fascia(t+.022*f,.609+.033*f+.012*t*t,.016) for t in (a,a+.012)] for f in (0,1)],(0,e,0))
-            surface(C,[[fascia(t,z,d) for t in ts] for z,d in [(.107,-.222),(.109,.094),(.13,.095),(.174,.081),(.228,.062),(.267,.051),(.298,.038),(.314,-.007)]],(0,e,0))
+            surface(C,[[fascia(t,z,d) for t in ts] for z,d in [(.107,-.177),(.109,.094),(.13,.095),(.174,.081),(.228,.062),(.267,.051),(.298,.038),(.314,-.007)]],(0,e,0))
             for x in [.115,.247,.628]:
-                surface(C,[[(s*x+dx,y,z) for y,z in [(-2.282,.09),(-2.287,.181),(-2.225,.23),(-1.928,.157),(-1.928,.089)]] for dx in (-.006,.006)],(0,-1,0),False,True)
+                surface(C,[[(s*x+dx,y,z) for y,z in [(-2.215,.09),(-2.214,.181),(-2.165,.23),(-1.868,.157),(-1.868,.089)]] for dx in (-.006,.006)],(0,-1,0),False,True)
                 for dx in (-.006,.006):
-                    surface(C,[[(s*x+dx,y,z) for y in (a,b)] for z,a,b in [(.09,-2.282,-1.928),(.181,-2.287,-2.06),(.23,-2.225,-2.223)]],(dx,0,0))
+                    surface(C,[[(s*x+dx,y,z) for y in (a,b)] for z,a,b in [(.09,-2.222,-1.868),(.181,-2.227,-2.00),(.23,-2.165,-2.163)]],(dx,0,0))
             for x in (.384,.526):
-                y=-2.301+.026*(x/.526)**4
+                y=-2.22+.026*(x/.526)**4
                 oval(K,(s*x,y,.216),(.064,.008,.062))
                 tube(S,[(s*x+.062*cos(t),y-.006,.216+.058*sin(t)) for t in span(0,2*pi,32)],.005)
                 tube(A,[(s*x,y+.141,.216),(s*x,y,.216)],.063,32)
@@ -353,15 +419,15 @@ for e in (-1,1):
 # custom lettering on plate
 for x,paths in [(-.094,[[(0,0),(0,1),(.85,1),(1,.83),(1,.61),(.85,.47),(0,.47)],[(.46,.47),(1,0)]]),(.002,[[(1,1),(.16,1),(0,.85),(0,.59),(.14,.51),(.85,.51),(1,.38),(1,.14),(.86,0),(0,0)]])]:
     for path in paths:
-        tube(S,[(x+.078*u+.018*v,-2.27,.418+.066*v) for u,v in path],.007)
+        tube(S,[(x+.078*u+.018*v,-2.21,.418+.066*v) for u,v in path],.007)
 # wing and pylons
 for s in (-1,1):
     # Box-section uprights capped by the wing underside.
-    upright=[(.795,-2.083,-1.921),(.865,-2.067,-1.946),(.954,-2.13,-2.048),(1.028,-2.179,-2.079)]
+    upright=[(.795,-2.023,-1.861),(.865,-2.007,-1.886),(.954,-2.07,-1.988),(1.028,-2.119,-2.019)]
     surface(C,[[(s*.461+dx,y,z) for dx,y in [(-.015,a),(.015,a),(.015,b),(-.015,b)]] for z,a,b in upright],(0,-1,0),False,True)
-    oval(B,(s*.461,-1.996,.845),(.049,.122,.017),16,6,.56)
-    oval(C,(s*.925,-2.12,1.045),(.009,.156,.064),20,8,.55)
-surface(C,[[(x,y,z+.048*x*x) for y,z in [(-2.272,1.065),(-2.081,1.036),(-1.979,1.035),(-1.963,1.023),(-2.016,1.005),(-2.102,1.005),(-2.272,1.047)]] for x in span(-.93,.93,22)],(0,0,1),True,True)
+    oval(B,(s*.461,-1.936,.821),(.049,.122,.017),16,6,.56)
+    oval(C,(s*.858,-2.055,1.061),(.009,.166,.051),20,8,.55)
+surface(C,[[(x,y,z+.048*x*x) for y,z in [(-2.212,1.065),(-2.021,1.036),(-1.919,1.035),(-1.903,1.023),(-1.956,1.005),(-2.042,1.005),(-2.212,1.047)]] for x in span(-.862,.862,22)],(0,0,1),True,True)
 flush('Vortex')
 
 for s,lr in [(-1,'L'),(1,'R')]:
@@ -409,12 +475,6 @@ for obj in bpy.context.scene.objects:
         p=vertex.co
         if wheel:
             p.x*=.801 if obj.location.y>0 else .865
-        else:
-            # Narrow the shoulder, retaining the outboard tips of the mirrors.
-            p.x*=.8955+.019*eased((abs(p.x)-.944)/.138)*eased((p.z-.86)/.045)
-            p.y+=.078*eased((-p.y-1.664)/.51)
-            p.y-=(1 if p.y>0 else -1)*eased(abs(p.y)/.85)*(.028-.0116*eased((abs(p.y)-1.67)/.489))
-            p.z-=.024*eased((p.z-.836)/.433)
     obj.data.update()
 bpy.context.view_layer.update()
 for obj in bpy.context.scene.objects:
@@ -425,6 +485,39 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
+root=Path(__file__).resolve().parents[1]
+folder=root/'builds/models-0.12'
+folder.mkdir(exist_ok=True,parents=True)
+if '--clay' in sys.argv:
+    scene=bpy.context.scene
+    scene.render.engine='BLENDER_WORKBENCH'
+    shade=scene.display.shading
+    shade.background_type='VIEWPORT'
+    shade.background_color=(.19,.19,.19)
+    shade.light='STUDIO'
+    shade.studio_light='paint.sl'
+    shade.color_type='MATERIAL'
+    shade.show_cavity=True
+    shade.cavity_type='WORLD'
+    for m in mats:
+        m.diffuse_color=m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value
+    mats[P].diffuse_color=(.43,.43,.43,1)
+    bpy.ops.object.camera_add()
+    cam=scene.camera=bpy.context.object
+    scene.render.resolution_x=1000
+    scene.render.resolution_y=480
+    scene.render.resolution_percentage=100
+    for name,p in [('side',(8,0,.63)),('front',(4.92,6.1,2.65)),('rear',(5,-6,2.34))]:
+        cam.location=p
+        cam.rotation_euler=(Vector((0,0,.52 if name!='side' else .63))-cam.location).to_track_quat('-Z','Y').to_euler()
+        cam.data.type='ORTHO' if name=='side' else 'PERSP'
+        cam.data.ortho_scale=4.85
+        cam.data.lens=49
+        scene.render.filepath=str(folder/f'RS-{name}.png')
+        bpy.ops.render.render(write_still=True)
+    sys.exit(0)
 bake_vehicle()
+bpy.context.preferences.filepaths.save_version=0
+bpy.ops.wm.save_as_mainfile(filepath=str(folder/'RS.blend'))
 bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=str(Path(__file__).resolve().parents[1]/'assets/RS.glb'),
     export_format='GLB',export_yup=True,export_animations=False)

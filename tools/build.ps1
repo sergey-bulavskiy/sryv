@@ -77,7 +77,6 @@ try {
     if ($TestsOnly) { return }
 
     Invoke-CheckedGodot $root ('--headless --export-release Windows "' + $stage + '\Sryv.exe"')
-    Copy-Item -LiteralPath "$root\assets\CC-BY-4.0.txt" -Destination $stage
     foreach ($name in 'handling.cfg','README.md','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt') {
         Copy-Item -LiteralPath "$root\$name" -Destination $stage
     }
