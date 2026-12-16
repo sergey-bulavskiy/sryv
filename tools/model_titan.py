@@ -104,17 +104,17 @@ def bell(x):
 # 2997 mm wheelbase and 1820 mm roof envelope of the L461 dimension sheet.
 # y, glass line, shoulder half-width, waist half-width, sill and lower crease.
 stations = [
-    (-2.19,1.311,.882,.937,.313,.60),
-    (-1.84,1.344,.909,.985,.265,.57),
-    (-1.50,1.341,.922,.991,.244,.552),
-    (-1.14,1.309,.896,.965,.233,.535),
-    (-.48,1.257,.871,.944,.228,.504),
-    (.285,1.225,.865,.946,.228,.474),
-    (.89,1.211,.874,.956,.226,.459),
-    (1.21,1.202,.896,.974,.225,.452),
-    (1.52,1.166,.912,.989,.227,.449),
-    (1.85,1.111,.884,.967,.235,.45),
-    (2.074,1.068,.829,.931,.266,.47),
+    (-2.19,1.311,.894,.947,.313,.605),
+    (-1.84,1.328,.912,.971,.265,.586),
+    (-1.50,1.328,.919,.978,.244,.572),
+    (-1.14,1.316,.909,.971,.233,.557),
+    (-.48,1.294,.896,.961,.228,.538),
+    (.285,1.262,.894,.959,.228,.518),
+    (.89,1.223,.903,.968,.226,.503),
+    (1.21,1.195,.91,.974,.225,.494),
+    (1.52,1.162,.913,.976,.227,.486),
+    (1.85,1.118,.894,.966,.235,.478),
+    (2.074,1.068,.85,.944,.266,.47),
 ]
 half_base, radius, opening = 1.4985, .405, .455
 
@@ -141,21 +141,17 @@ def belt(y):
 
 def flank(y,z):
     h,w,b,f,c = rails(y)
-    # Shoulder break, pinched door and rising rocker. Fade the door hollow
-    # into the flared wheel housings as the surface approaches each axle.
+    # A continuous shoulder and a narrow pressed character line.
+    # Keep the wheel arch flare local, without dimpling the door skin.
     d = abs(y)-half_base
     r = sqrt(d*d+max(0,z-radius)**2)
-    recess = 1-bell(d/.555)
-    section = [(f,b-.108),(f+.056,b-.058),(f+.103,b-.062),
-               (c-.034,b-.043-.028*recess),(c,b-.021-.018*recess),
-               (c+.086,b-.012-.023*recess),
-               (c+.47*(h-c),b+.001-.018*recess),
-               (h-.185,b-.011-.022*recess),(h-.118,b-.013),
-               (h-.09,b-.008),(h-.076,b-.007),
-               (h-.039,mix(w,b,.72)),(h-.012,mix(w,b,.36)),(h,w)]
-    x = spline(z,section)[0]
-    arch = (.039+.027*bell((z-.4)/.31)+.035*recess)*bell((r-.456)/.157)
-    return x+arch
+    inset = 1/(1+exp((abs(y)-.888)*15))
+    section = [(f,b-.073),(f+.032,b-.036),(f+.082,b-.019),
+               (c-.036,b-.012-.008*inset),(c,b-.008+.004*inset),
+               (c+.025,b-.007-.003*inset),(c+.066,b-.004-.009*inset),
+               (h-.265,b+.002),(h-.128,b-.002),
+               (h-.101,b-.005),(h-.089,b-.011),(h-.036,mix(w,b,.43)),(h,w)]
+    return spline(z,section)[0]+(.021+.018*bell((z-.36)/.234))*bell((r-.446)/.109)
 
 
 def side(y,z,s,off=0):
@@ -185,44 +181,43 @@ for s in (-1,1):
             return side(y,section(y,radius+opening*sin(u*pi),round(v*31)),s)
         grid(P,54,31,overarch,s<0)
         def lip(u,v):
-            r = .442+.051*v
-            return side(ax-r*cos(pi*u),radius+r*sin(pi*u),s,.012-.01*v**4)
+            r = .441+.029*v
+            return side(ax-r*cos(pi*u),radius+r*sin(pi*u),s,.006-.005*v**4)
         grid(T,54,5,lip,s<0)
         grid(B,54,1,lambda u,v:(mix(lip(u,0)[0],s*.62,v),*lip(u,0)[1:]),s>0)
         grid(B,54,1,lambda u,v:(s*.62,lip(u,0)[1],mix(.23,lip(u,0)[2],v)),s<0)
         for t in (-1,1):
             def foot(u,v):
-                y = ax+t*(.442+.051*u)
-                return side(y,mix(rails(y)[3],radius,v),s,.012-.01*u**4)
+                y = ax+t*(.441+.029*u)
+                return side(y,mix(rails(y)[3],radius,v),s,.006-.005*u**4)
             grid(T,5,10,foot,s*t<0)
             grid(B,1,9,lambda u,v:(mix(foot(0,v)[0],s*.62,u),*foot(0,v)[1:]),s*t>0)
-    grid(T,44,10,lambda u,v:side(2.045*u-1.0225,mix(rails(2.045*u-1.0225)[3],.344+.049*(1-u)**3,v),s,.006),s<0)
-    sweep(M,[side(y,.319+.018*y*y-.022*y,s,.013) for y in samples(-1.025,1.025,42)],.009)
+    grid(T,44,5,lambda u,v:side(2.045*u-1.0225,mix(rails(2.045*u-1.0225)[3],.27,v),s,.002),s<0)
 box(B,(0,0,.259),(1.43,3.98,.081),.035)
 
 
 def ends(v):
-    return -2.19+.45*v+.075*v**5, .98-.562*v-.126*v**5
+    return -2.19+.291*v-.03*v**5, .98-.706*v-.054*v**5
 
 
 def cabin(u,v,s,off=0):
     y = mix(*ends(v),u)
     h,w = rails(y)[:2]
-    x = mix(w,.747+.02*sin(pi*u),v)+.03*sin(pi*v)
-    z = mix(h,1.6375+.068*sin(pi*u)+.022*u,v)+.022*v**5+.009*v
+    x = mix(w,.775+.017*sin(pi*u),v)+.018*sin(pi*v)
+    z = mix(h,1.70425+.032*sin(pi*u)+.013*u,v)+.014*v**4
     return s*(x+off),y,z
 
 
 def roof(x,t):
     w,y,z = cabin(t,1,1)
-    return (w*x,y,z+(.052-.015*t)*(1-x*x)+.025*sqrt(max(0,1-x*x)))
+    return (w*x,y,z+.044*(1-x*x)+.016*sqrt(max(0,1-x*x)))
 
 
 def crown(y,x):
     # Raised hood centre between two recessed channels, tapering at the nose.
     k = (y-.98)/1.094
-    return (.062+.03*k)*(1-x*x)+(.039*bell((abs(x)-.808)/.101)
-           -.019*bell((abs(x)-.675)/.085))*sin(pi*(.17+.75*k))
+    return (.062+.03*k)*(1-x*x)+(.022*bell((abs(x)-.808)/.108)
+           -.008*bell((abs(x)-.675)/.085))*sin(pi*(.17+.75*k))
 
 
 def screen(x,v,s):
@@ -255,19 +250,18 @@ box(T,(0,.248,1.479),(.27,.055,.079),.025)
 box(T,(0,.229,1.545),(.036,.054,.127),.01,-.87)
 for s in (-1,1):
     def window(u,v,offset=0):
-        a = .067+.014*v+.063*max(0,1-v*4)**2+.047*max(0,4*v-3)**2
-        b = .958-.045*max(0,1-v*6)**2-.048*max(0,5*v-4)**2
+        a = .027+.008*v+.018*max(0,1-v*6)**2+.024*max(0,6*v-5)**2
+        b = .966-.025*max(0,1-v*6)**2-.028*max(0,6*v-5)**2
         return cabin(mix(a,b,u),.042+.84*v,s,offset)
     grid(G,40,22,lambda u,v:window(u,v),s<0)
-    for a,b,m in [(0,.75,K),(.75,1,K)]:
-        for i in (0,1):
-            def pillar(u,v):
-                p = Vector(cabin(i,.042+.84*v,s))
-                return p.lerp(Vector(window(i,v)),mix(a,b,u))
-            grid(m,6,22,pillar, (s<0) != bool(i))
+    for i in (0,1):
+        def pillar(u,v):
+            p = Vector(cabin(i,.042+.84*v,s))
+            return p.lerp(Vector(window(i,v)),u)
+        grid(K,8,22,pillar,(s<0) != bool(i))
     for a,b,m in [(0,.042,K),(.882,.936,K),(.936,1,K)]:
         grid(m,48,3,lambda u,v:cabin(u,mix(a,b,v),s),s<0)
-    for y0,y1,w in [(-1.156,-1.23,.045),(-.157,-.235,.118)]:
+    for y0,y1,w in [(-1.516,-1.18,.068),(-.278,-.385,.132)]:
         def upright(u,v):
             y = mix(y0,y1,v)+(u-.5)*w
             h = .042+.84*v
@@ -276,9 +270,9 @@ for s in (-1,1):
         grid(K,4,20,upright,s<0)
         sweep(B,[upright(.43,v) for v in samples(0,1,18)],.003)
     for v in (0,1):
-        sweep(M,[window(u,v,.006) for u in samples(0,1,36)],.008)
+        sweep(K,[window(u,v,.006) for u in samples(0,1,36)],.008)
     for u in (0,1):
-        sweep(M,[window(u,v,.006) for v in samples(0,1,28)],.007)
+        sweep(K,[window(u,v,.006) for v in samples(0,1,28)],.007)
     for i in [0,1]:
         sweep(K,[cabin(i,v,s) for v in samples(0,1,32)],.004)
     for a,b,c,d,m in [(-1,-.923,0,1,K),(.923,1,0,1,K),(-.923,-.89,0,1,K),
@@ -288,22 +282,24 @@ for s in (-1,1):
     # Flush trims, black pillars and the two blades behind each front arch.
     for j in range(2):
         def blade(u,v):
-            y = .603+.129*j+u*(.29-.13*j)+.041*(1-v)
-            return side(y,belt(y)-.137-.059*j+.053*v,s,.006)
+            y = .946+.026*j+u*(.309-.115*j)-.014*(1-v)
+            return side(y,belt(y)-.118-.061*j+.057*v,s,.006)
         grid(K,16,5,blade,s<0)
         sweep(M,[blade(u,.13) for u in samples(.08,.98,14)],.003)
-    for y0,y1,y2 in [(-1.156,-1.035,-.899),(-.157,-.139,-.166),(.915,.901,.869)]:
+    for y0,y1,y2 in [(-.278,-.244,-.253),(.915,.901,.869)]:
         sweep(B,[side(mix(y0,y1,t),mix(belt(y0),.82,t),s,.001) for t in samples(0,1,32)]+
-              [side(mix(y1,y2,t),mix(.82,.325,t),s,.001) for t in samples(0,1,35)[1:]],.0033)
-    for y in (-.897,.007):
-        z = belt(y)-.152
-        box(K,side(y,z,s,.002),(.024,.194,.035),.011)
-        box(M,side(y,z,s,.014),(.015,.16,.022),.007)
+              [side(mix(y1,y2,t),mix(.82,.273,t),s,.001) for t in samples(0,1,35)[1:]],.0024)
+    sweep(B,[side(-1.516+.087*t*t,mix(belt(-1.516),.866,t),s,.001)
+             for t in samples(0,1,31)],.0025)
+    for y in (-1.199,-.07):
+        z = belt(y)-.15
+        box(K,side(y,z,s,.001),(.012,.205,.037),.005)
+        box(P,side(y,z,s,.006),(.008,.193,.029),.003)
     sweep(T,[(s*.86,.691,1.189),(s*.933,.635,1.247),(s*.991,.59,1.274)],.036)
-    box(T,(s*.983,.61,1.302),(.238,.155,.112),.054)
-    box(P,(s*.983,.614,1.329),(.24,.153,.079),.039)
-    box(C,(s*.986,.531,1.306),(.195,.011,.078),.005)
-    sweep(L,[(s*1.1005,.604,1.309),(s*1.077,.677,1.309),(s*.96,.694,1.309)],.0045)
+    box(T,(s*.983,.61,1.302),(.238,.171,.136),.06)
+    box(P,(s*.983,.614,1.329),(.24,.17,.105),.049)
+    box(C,(s*.986,.526,1.306),(.195,.011,.093),.005)
+    sweep(L,[(s*1.1005,.604,1.309),(s*1.077,.684,1.309),(s*.96,.698,1.309)],.0045)
 
 
     # Door cards, contoured seat cushions, adjustable headrests.
@@ -329,10 +325,13 @@ box(T,(-.406,.342,1.05),(.316,.068,.084),.033)
 # Spoiler follows the taper and camber of the rear glass.
 def wing(u,v):
     x = 2*u-1
-    return .761*x,-1.573-.367*v+.048*x*x,1.687+.074*(1-x*x)-.045*v**1.5
+    p = Vector(roof(x,.025))
+    p.y -= .295*v-.038*x*x*v
+    p.z += .001-.035*v**1.5
+    return p
 
 
-grid(K,44,6,wing)
+grid(K,44,6,wing,True)
 grid(T,44,6,lambda u,v:Vector(wing(u,v))-Vector((0,0,.039)))
 for i in [0,1]:
     grid(K,44,1,lambda u,v:Vector(wing(u,i))-Vector((0,0,.039*v)),i==1)
@@ -347,10 +346,7 @@ for end in (-1,1):
     h = belt(y)
     floor = rails(y)[3]
 
-
-
     def nose(q,z,o=0):
-
         s = 1 if q>=0 else -1
         q = abs(q)
         if q>=1.15:
@@ -364,8 +360,8 @@ for end in (-1,1):
                               (.863,.298),(.927,.291),(1.008,.295),(1.038,.302),(h,.28)])[0]
         else:
             depth = spline(z,[(.20,.109),(.312,.21),(.422,.278),(.53,.323),
-                              (.562,.346),(.61,.338),(.657,.304),(.697,.3),
-                              (.951,.314),(1.032,.332),(1.07,.33),(1.112,.294),
+                              (.562,.346),(.61,.338),(.657,.319),(.697,.32),
+                              (.951,.323),(1.032,.337),(1.07,.335),(1.112,.294),
                               (1.145,.289),(1.24,.281),(1.257,.289),(h,.216)])[0]
             # Stamp a trapezoidal plate well into the lower gate.
             def ease(t):
@@ -469,7 +465,7 @@ for end in (-1,1):
     else:
         # Horizontal rear glass finisher and independent L-shaped optical guides.
         panel(K,[(-.953,1.242),(.953,1.242),(.913,1.142),(-.913,1.142)],.006)
-        box(K,(0,-2.425,.734),(.552,.064,.145),.011)
+        box(K,(0,-2.4305,.734),(.552,.053,.145),.011)
         glyphs = [[(.5,1),(.5,0)],[(.5,0),(.5,1)],[(.5,1),(.5,0)],
                   [(0,0),(.47,1),(.53,1),(1,0)],[(0,0),(0,1),(1,0),(1,1)]]
         for k,g in enumerate(glyphs):
@@ -574,6 +570,14 @@ for (parent,mat),(verts,faces) in groups.items():
         verts = [fit(*p) for p in verts]
     mesh = bpy.data.meshes.new(mat)
     mesh.from_pydata(verts,[],faces)
+    if mat == P:
+        # Weld shared rails so neighboring sections interpolate their normals.
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=.00001)
+        bm.to_mesh(mesh)
+        bm.free()
     mesh.materials.append(materials[mat])
     mesh.update()
     mesh.polygons.foreach_set('use_smooth',[True]*len(faces))
@@ -585,7 +589,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-dest = Path("builds/models-0.15/Titan.blend").resolve()
+dest = Path("builds/models-0.16/Titan.blend").resolve()
 dest.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(dest))
 bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=os.path.abspath('assets/Titan.glb'), export_format='GLB')

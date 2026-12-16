@@ -27,6 +27,12 @@ var flight:=0.
 var landing:=0.
 var damping_time:=0.
 var held_throttle:=false
+var compression:=0.
+var at_lip:=false
+var pop_time:=0.
+var powered_jump:=false
+var recharge:=0.
+var press_time:=0.
 var travel:=[0.,0.,0.,0.]
 var clock:=0.
 var peak:=0.
@@ -121,7 +127,7 @@ func touchdown(sx:float,sd:float,cs:float,sn:float):
 			or tilt*tilt+bank*bank>.30*.30 or absf(slip)>.27:
 		end_combo()
 		return
-	flow=mini(3,flow+1)
+	flow=mini(3,flow+(2 if powered_jump and air>=.3 else 1))
 	flow_time=FLOW_WINDOW
 	# Add speed along the slope without increasing normal impact or steering the car.
 	flow_bonus=clampf(120.-speed,0.,1.25+.75*flow)
@@ -130,7 +136,7 @@ func touchdown(sx:float,sd:float,cs:float,sn:float):
 	w+=grade*flow_bonus
 	if flow_bonus>0.:flow_speed=v
 
-func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
+func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	var m:float=MASS[model]
 	var base:float=BASE[model]
 	var lift:=0.
@@ -159,6 +165,8 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		if comp<=0.: continue
 		var speed:=sx*(u+spin*(s-d))+sd*(v-spin*(a-x))-w-f*pitch_rate-side*roll_rate
 		var damper:=speed*(8.4 if speed>0 else 13.2)
+		# Active suspension shortens the loaded rest length, keeping wheel centres on the snow.
+		comp-=.068*compression
 		var bump:=maxf(0.,comp-sag-.135)
 		var force:=clampf(stiffness*comp+damper+4300.*bump*bump,0.,110.)*.25
 		lift+=force
@@ -167,6 +175,37 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		tz+=force*side
 		downhill-=sd*force
 		across-=sx*force
+	recharge=maxf(0.,recharge-dt)
+	pop_time=maxf(0.,pop_time-dt)
+	at_lip=false
+	var pin:=0.
+	if press or compression>0.:
+		var usable:=v>11. and not hand and brake<=0. and recharge<=0. and damping_time<.18
+		if usable and air<.065 and compression>.28:
+			# Look along the velocity vector for a convex break in the slope.
+			var ahead:=clampf(v*.50,8.,37.)
+			var offset:=ahead*u/v
+			var bend:=(2.*h(x,d)-h(x-offset,d-ahead)-h(x+offset,d+ahead))/ahead
+			at_lip=bend>.043
+		if press and usable:
+			press_time+=dt
+			if lift>.05 and air<.05:
+				compression=minf(1.,compression+dt*clampf(lift/8.,.45,1.55)/.54)
+			if air<.35:
+				pin=compression*clampf(9.81-lift,0.,8.)
+			else:
+				compression=0.
+				press_time=0.
+		else:
+			press_time=0.
+			if at_lip:
+				# Release once. Only the vertical component changes at takeoff.
+				w+=compression*3.65
+				powered_jump=compression>=.7
+				pop_time=.52
+				recharge=.85
+			compression=0.
+			at_lip=false
 	damping_time=maxf(0.,damping_time-dt)
 	landing=move_toward(landing,0.,dt*3.)
 	steer=lerpf(steer,turn,1.-exp(-dt*1.08*tuning.response))
@@ -181,6 +220,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		flow_time-=dt
 		if flow_time<=0.:end_combo()
 	if lift>.05:
+		if air<.001 and pop_time<=0.:powered_jump=false
 		held_throttle=gas>.5
 		road_bank=atan(bank_slope)
 		if brake>0. or hand:clear_flow()
@@ -190,6 +230,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 			landing=minf(1.,air)
 			if brake<=0. and not hand:
 				touchdown(-across/lift,-downhill/lift,cs,sn)
+		if air>0.:powered_jump=false
 		air=0.
 		var mu:float=[.63,.56,.52][course]*(.97+.03*cos(.037*d+.23*x))
 		grip=mu
@@ -262,7 +303,9 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
 	roll=clampf(roll+dt*roll_rate,-.42,.42)
 	var drag:=((.00070 if freeride else .0012)*1360./m+.00018)*v*v+.23
-	var driven:=v+dt*(ax*cs-ay*sn+downhill)
+	# Keeping the active suspension loaded trades speed for a lower line.
+	var scrub:=compression*smoothstep(.6,1.35,press_time)*minf(2.2,v*.036) if lift>.05 else 0.
+	var driven:=v+dt*(ax*cs-ay*sn+downhill-scrub)
 	# Only cancel drag. Never undo a loss from the terrain or tyres.
 	v=maxf(0.,maxf(driven-dt*drag,minf(driven,flow_speed)))
 	flow_speed=minf(flow_speed,v)
@@ -272,7 +315,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	# Steep banks can launch the car almost vertically. Damp that component
 	# progressively, leaving the short hops used for flow untouched.
 	var settle:=smoothstep(.65,1.65,air)*(24.+2.15*maxf(0.,w+.35*v))
-	w+=dt*(lift-9.81-downforce-settle)
+	w+=dt*(lift-9.81-downforce-settle-pin)
 	if damping>0. and lift>.05:
 		var ground_speed:=grade_slope*(v*cs+u*sn)+bank_slope*lateral
 		w=lerpf(w,minf(w,ground_speed+.85),damping)
@@ -293,14 +336,14 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 func goal_x()->float:
 	return [-94.,132.,-168.][course]
 
-func drive(dt:float,gas:float,brake:float,turn:float,hand:bool):
+func drive(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	if finished:return
 	if recovery>0.:
 		clock+=dt
 		recovery=maxf(0.,recovery-dt)
 		return
 	var before:=Vector2(x,d)
-	tick(dt,gas,brake,turn,hand)
+	tick(dt,gas,brake,turn,hand,press)
 	if freeride or d<LENGTH[course]:return
 	var crossing:=lerpf(before.x,x,clampf((LENGTH[course]-before.y)/maxf(.00001,d-before.y),0.,1.))
 	if absf(crossing-goal_x())<=18.:
@@ -328,6 +371,12 @@ func drive(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	air=0.
 	landing=0.
 	damping_time=0.
+	compression=0.
+	at_lip=false
+	pop_time=0.
+	powered_jump=false
+	recharge=0.
+	press_time=0.
 	drift=0.
 	rear_grip_factor=1.
 	travel.fill(0.)

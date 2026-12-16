@@ -19,11 +19,11 @@ void fragment() {
 	cell += dot(cell,cell.yxz+33.33);
 	float grain = fract((cell.x+cell.y)*cell.z)-.5;
 	grain *= 1.-smoothstep(.65,3.,length(fwidth(p)));
-	vec3 base = mix(pigment,edge,pow(1.-facing,1.65));
+	vec3 base = mix(pigment,edge,pow(1.-facing,1.08));
 	ALBEDO = base*(1.+grain*.18);
 	AO = COLOR.r;
-	METALLIC = .69;
-	ROUGHNESS = .29+grain*.052;
-	CLEARCOAT = .92;
-	CLEARCOAT_ROUGHNESS = .13;
+	METALLIC = .49;
+	ROUGHNESS = .345+grain*.034;
+	CLEARCOAT = .72;
+	CLEARCOAT_ROUGHNESS = .205;
 }

@@ -15,13 +15,22 @@ func finish_material(original:StandardMaterial3D,kind:int)->Material:
 	if original.resource_name=="Paint":
 		var finish:=ShaderMaterial.new()
 		finish.shader=preload("metallic.gdshader")
-		finish.set_shader_parameter("pigment",Color(["990e20","305664","cf5516"][kind]))
-		finish.set_shader_parameter("edge",Color(["500818","132433","762008"][kind]))
+		finish.set_shader_parameter("pigment",Color(["a92229","47605d","a1adb9"][kind]))
+		finish.set_shader_parameter("edge",Color(["520f1c","182b2e","414953"][kind]))
 		materials[original]=finish
 		return finish
 	var mat:StandardMaterial3D=original.duplicate()
 	materials[original]=mat
 	match original.resource_name:
+		"Glass":
+			mat.metallic=.08
+			mat.roughness=.085
+			mat.albedo_color=Color(.036,.065,.079,.76 if kind!=1 else .83)
+			mat.metallic_specular=.58
+		"Panorama","Obsidian":
+			mat.roughness=.21
+			mat.metallic=.15
+			mat.metallic_specular=.35
 		"Lens","Projector":
 			# Preserve the dark housing under a smooth, reflective outer lens.
 			mat.clearcoat_enabled=true
@@ -53,7 +62,6 @@ func build(kind,ghost:=false):
 			if source is StandardMaterial3D:
 				if source.resource_name=="Glass":
 					obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					continue
 				obj.set_surface_override_material(i,finish_material(source,kind))
 	# All pivots below use vehicle coordinates. Preserve the authored rim orientation.
 	var names:=["WheelFL","WheelFR","WheelRL","WheelRR"]

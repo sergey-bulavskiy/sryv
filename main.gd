@@ -44,6 +44,9 @@ var settings=ConfigFile.new()
 var handling=preload("handling.gd").new()
 var notice:Label
 var notice_time:=0.
+var spring_panel:=ColorRect.new()
+var spring_label:Label
+var spring_bar:=ColorRect.new()
 var flow_label:Label
 var flow_meter:=ColorRect.new()
 const TRACK=["ЛИЛОВЫЙ ПЕРЕВАЛ","ХОЛОДНЫЙ ФРОНТ","ПОЛЯРНАЯ НОЧЬ"]
@@ -99,7 +102,7 @@ func _ready():
 	hud.add_child(panel)
 	title=label(54,116,100)
 	info=label(62,286,23)
-	hint=label(62,538,19,Color("ff9055"))
+	hint=label(62,533,18,Color("ff9055"))
 	for rect in [Rect2(24,22,510,52),Rect2(24,582,352,108)]:
 		var bg=ColorRect.new()
 		bg.position=rect.position
@@ -123,6 +126,13 @@ func _ready():
 	credits=label(507,35,16)
 	credits.text="Искра GT, Титан AWD, Вихрь RS — модели «Срыв» (Blender)\nSnowy Field — Andreas Mischok, Poly Haven, CC0"
 	credits.hide()
+	spring_panel.position=Vector2(24,515)
+	spring_panel.size=Vector2(352,59)
+	spring_panel.color=Color("091328d6")
+	hud.add_child(spring_panel)
+	spring_label=label(42,526,19)
+	spring_bar.position=Vector2(42,559)
+	hud.add_child(spring_bar)
 	flow_label=label(42,95,24,Color("98ffdf"))
 	flow_meter.position=Vector2(42,134)
 	flow_meter.color=Color("69ffd2")
@@ -219,6 +229,9 @@ func menu():
 	credits.hide()
 	flow_label.hide()
 	flow_meter.hide()
+	spring_panel.hide()
+	spring_label.hide()
+	spring_bar.hide()
 	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
 	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
 	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]
@@ -227,7 +240,7 @@ func menu():
 	if state==0 and freeride:info.text+="\nN   Новый склон   №%06d"%map_id
 	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n№%06d\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,map_id,a.peak*3.6,a.flight]
 	elif state>=2:info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полете   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
-	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\nF5    Применить handling.cfg\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
+	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\nShift    Поджать подвеску     F5    Настройки\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
 func reload_handling(startup:=false):
 	var error:String=handling.reload_file()
 	if startup and error.is_empty():return
@@ -290,7 +303,7 @@ func _physics_process(dt):
 	var brake=held(KEY_S) or held(KEY_DOWN)
 	var turn=int(held(KEY_D) or held(KEY_RIGHT))-int(held(KEY_A) or held(KEY_LEFT))
 	var previous:int=a.misses
-	a.drive(dt,float(gas),float(brake),turn,held(KEY_SPACE))
+	a.drive(dt,float(gas),float(brake),turn,held(KEY_SPACE),held(KEY_SHIFT))
 	var hit:bool=previous!=a.misses
 	if hit:
 		cy=a.y
@@ -312,6 +325,14 @@ func _physics_process(dt):
 	world.range_material.set_shader_parameter("travel_km",Vector2(a.x,a.d)*.001)
 	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
 	speed.text="%03d км/ч"%(a.v*3.6)
+	spring_label.visible=a.compression>0. or a.pop_time>0.
+	spring_panel.visible=spring_label.visible
+	spring_bar.visible=a.compression>0.
+	if spring_label.visible:
+		spring_label.text="ТОЛЧОК" if a.pop_time>0. else ("ОТПУСТИ SHIFT   /   ПРЫЖОК" if a.at_lip else "ПОДВЕСКА   /   %d%%"%roundi(a.compression*100.))
+		spring_label.modulate=Color("82ffdd") if a.at_lip or a.pop_time>0. else Color.WHITE
+		spring_bar.color=spring_label.modulate
+		spring_bar.size=Vector2(258.*a.compression,5.)
 	flow_label.visible=a.flow>0 or a.flow_speed>0.
 	flow_meter.visible=a.flow>0
 	if a.flow>0:

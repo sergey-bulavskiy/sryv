@@ -118,8 +118,51 @@ func check_controls()->bool:
 		and right.yaw>.08 and left.yaw<-.08 and right.u==0. and left.u==0. \
 		and right.v==left.v and right.w==left.w
 
+class SnowLip extends "motion.gd":
+	func h(_x:float,s:float)->float:
+		return -.23*s-3.*tanh((s-82.)/12.)
+
+func check_suspension()->bool:
+	var boosted:=Ramp.new()
+	boosted.powered_jump=true
+	land(boosted)
+	if boosted.flow!=2 or boosted.powered_jump:return false
+	for speed in [32.,50.,72.]:
+		var heights:=[]
+		for mode in 3:
+			var a:=SnowLip.new()
+			a.v=speed
+			a.w=-speed*.23
+			var released:=false
+			var peak:=0.
+			var impulses:=0
+			for i in 720:
+				if mode==2 and a.at_lip:released=true
+				a.drive(DT,1.,0.,0.,false,mode>0 and not released)
+				if a.pop_time==.52:impulses+=1
+				peak=maxf(peak,a.y-.69-a.h(a.x,a.d))
+			if impulses!=(1 if mode==2 else 0):return false
+			heights.append(peak)
+		print("Lip ",speed," m/s  ordinary, held, released ",heights)
+		if heights[1]+.5>=heights[0] or heights[2]>6.:return false
+		if heights[2]<heights[0]+1.:return false
+	var flat:=Ramp.new()
+	flat.grade=0.
+	flat.v=40.
+	flat.pitch=0.
+	for i in 120:flat.tick(DT,1.,0.,0.,false,true)
+	if flat.compression<.95 or flat.at_lip:return false
+	flat.tick(DT,1.,0.,0.,false,false)
+	if flat.pop_time>0. or flat.compression>0.:return false
+	flat.y=40.
+	for i in 50:flat.tick(DT,1.,0.,0.,false,true)
+	return flat.air>0. and flat.compression==0.
+
 func _init():
-	if not check_landings():
+	if not check_suspension():
+		printerr("Active suspension failed")
+		quit(1)
+	elif not check_landings():
 		printerr("Flow landing checks failed")
 		quit(1)
 	elif not check_momentum():

@@ -15,7 +15,7 @@ void fragment() {
 	vec2 tire = (p-axle)*vec2(5.,4.);
 	float depth = smoothstep(2.4,17.,length(p));
 	float pool = exp(-dot(p,p)*.07);
-	vec3 floor_color = mix(vec3(.029,.033,.041)+vec3(.066,.075,.09)*pool,vec3(.24,.285,.35),depth);
+	vec3 floor_color = mix(vec3(.029,.033,.041)+vec3(.066,.075,.09)*pool,vec3(.195,.215,.245),depth);
 	float shadow = (1.-.94*exp(-dot(q,q)*2.65))*(1.-.98*exp(-dot(tire,tire)));
 	floor_color *= shadow;
 	if (polished) {
@@ -29,7 +29,7 @@ void fragment() {
 			vec4 sample_color = texture(reflection,uv+offset);
 			reflected += (sample_color.rgb-floor_color)*sample_color.a;
 		}
-		floor_color += reflected*(.16/13.)*exp(-.38*dot(q,q));
+		floor_color += reflected*(.095/13.)*exp(-.38*dot(q,q));
 	}
 	float grain = fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))));
 	ALBEDO = floor_color*(1.+.037*(grain-.5));

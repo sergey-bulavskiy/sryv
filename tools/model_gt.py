@@ -124,18 +124,18 @@ def ease(a):
 # Y, centre Z, roof X/Z, sill X/Z, shoulder X/Z, outer X
 stations=[
     (-2.196,.81,.515,.811,.693,.812,.768,.804,.841),
-    (-2.148,.858,.521,.856,.71,.85,.79,.845,.885),
-    (-1.98,.862,.55,.852,.716,.866,.827,.877,.937),
-    (-1.68,.874,.58,.887,.736,.89,.839,.916,.973),
-    (-1.32,.949,.61,.955,.748,.901,.855,.94,.986),
-    (-1.02,1.034,.628,1.013,.765,.885,.856,.913,.965),
-    (-.73,1.117,.64,1.072,.781,.853,.842,.87,.934),
-    (-.42,1.182,.638,1.127,.792,.819,.841,.831,.911),
-    (-.085,1.206,.625,1.152,.794,.797,.844,.815,.9),
-    (.195,1.184,.615,1.131,.79,.784,.85,.803,.904),
-    (.39,1.123,.628,1.076,.785,.78,.85,.802,.913),
-    (.69,.984,.68,.956,.783,.781,.852,.814,.936),
-    (.948,.861,.729,.847,.782,.791,.852,.833,.96),
+    (-2.148,.853,.516,.858,.71,.867,.79,.859,.885),
+    (-1.98,.867,.506,.883,.716,.893,.804,.892,.937),
+    (-1.68,.887,.508,.925,.736,.924,.819,.936,.975),
+    (-1.32,.944,.534,.987,.755,.942,.843,.959,.986),
+    (-1.02,1.042,.584,1.031,.768,.908,.853,.933,.969),
+    (-.73,1.122,.609,1.075,.781,.865,.845,.885,.934),
+    (-.42,1.183,.618,1.129,.792,.829,.841,.843,.911),
+    (-.085,1.206,.614,1.155,.794,.797,.844,.815,.9),
+    (.195,1.189,.612,1.138,.79,.784,.85,.803,.904),
+    (.39,1.138,.622,1.085,.785,.78,.85,.802,.913),
+    (.69,.995,.663,.943,.783,.781,.852,.814,.936),
+    (.948,.856,.715,.834,.782,.791,.852,.833,.96),
     (1.094,.794,.71,.809,.781,.809,.853,.848,.975),
     (1.325,.74,.63,.781,.763,.827,.84,.859,.98),
     (1.624,.675,.598,.714,.745,.795,.824,.827,.963),
@@ -157,7 +157,8 @@ def section(y):
     wrap=-.24*ease((y-1.79)/.62)+.134*ease((-y-1.75)/.446)
     def roof(f):
         hood=ease((y-1.04)/.28)*ease((2.38-y)/.33)
-        scallop=.037*hood*exp(-((f-.704)/.235)**2)
+        scallop=.035*hood*(exp(-((f-.67)/.218)**2)-exp(-(.33/.218)**2)*f**6)
+        scallop+=.032*ease((-y-.65)/.59)*ease((y+1.94)/.43)*(1-f**4)
         return x*f,y-rake*f*f+wrap*(x*f/w)**3,c+(h-c)*(.81*f*f+.19*f**4)-scallop
     # Blend the hood and both inner wing patches into a single arc,
     # matching the hood tangent at x and flattening at the crest.
@@ -180,38 +181,53 @@ def section(y):
 
 def arch(y):
     d=abs(abs(y)-1.325)
-    return .36066+sqrt(max(0,.393**2-d*d)) if d<=.393001 else .135
+    return .36066+sqrt(max(0,.393**2-d*d)) if d<=.393001 else .36066
 
 def flank(y,z):
     x,v,h=outer[y] if y in outer else section(y)[3](1)
-    r=sqrt((abs(y)-1.325)**2+max(0,z-.36066)**2)
-    sill=ease((z-.125)/.235)
-    door=exp(-((y-.035)/.71)**4)
-    hollow=exp(-((z-.40-.16*y)/.21)**2)
-    cove=exp(-((y+.66)/.29)**2-((z-.593)/.157)**2)
-    xx=x-.07*(1-sill)-.028*ease((h-z)/.21)-.081*door*hollow-.098*cove
-    xx+=.018*exp(-((r-.416)/.058)**2)+.012*exp(-((z-.222)/.044)**2)
-    return x+(xx-x)*ease((h-z)/.065),v,z
+    # A continuous hollow leads from the front arch to the intake. Keep
+    # the wheel shoulders convex instead of adding a second arch ridge.
+    sill=ease((z-.125)/.23)
+    door=exp(-((y+.049)/.79)**4)
+    flow=.385+.164*y+.086*y*y
+    hollow=exp(-((z-flow)/.165)**2)
+    cove=exp(-((y+.653)/.251)**2-((z-.586)/.172)**2)
+    inset=.073*(1-sill)+.025*ease((h-z)/.33)
+    inset+=.101*door*hollow+.088*cove-.013*exp(-((z-.213)/.049)**2)
+    return x-inset*ease((h-z)/.143),v,z
 
 arcs=[[ax+.393*sin(a) for a in span(-pi/2,pi/2,52)] for ax in (-1.325,1.325)]
-runs=[span(rear,-1.718,30),span(-.932,.932,74),span(1.718,front,48)]
+runs=[span(rear,-1.718,30),span(-.932,.932,112),span(1.718,front,48)]
 ys=sorted(set(round(y,8) for run in arcs+runs for y in run)|
-          {-1.53,-1.47,-.99,-.92,-.61,-.58,-.54,-.48,.21,.252,.894,.945,1.035,1.07,1.325})
+          {-1.53,-1.47,-.99,-.92,-.61,-.58,-.54,-.48,-.78,-.737,-.693,.21,.252,.894,.945,1.035,1.07,1.325})
 sections={y:section(y) for y in ys}
 outer={y:sections[y][3](1) for y in ys}
 def paint_patch(s,k,lo,hi,m,start=0,end=1,count=10):
-    rows=[[side(s,sections[y][k](f)) for f in span(start,end,count)]
-          for y in ys if lo<=y<=hi]
+    rows=[]
+    for y in ys:
+        if not lo<=y<=hi:continue
+        row=[]
+        for f in span(start,end,count):
+            # Sweep the quarter glass back towards the rising beltline.
+            if k==1:
+                f+=.856*ease((-.194-y)/.606)*ease((y+1.31)/.53)*(1-f)*(1-(1-f)**8)
+            pos=sections[y][k](f)
+            if k==1 and y<-.48:
+                # Round off the end of the quarter light into the buttress.
+                shift=.024*ease((-.48-y)/.22)*ease((y+1.09)/.34)*(4*f-3)
+                pos=pos[0],pos[1]+shift*4*f*(1-f),pos[2]
+            row.append(side(s,pos))
+        rows.append(row)
     surface(m,rows,(s*.4 if k else 0,0,1))
 
 for s in (-1,1):
     for lo,hi,m in [(rear,-1.53,P),(-1.53,-1.47,B),(-1.47,-.61,G),(-.61,-.58,B),
                     (-.58,.21,P),(.21,.252,B),(.252,1.035,G),(1.035,1.07,B),(1.07,front,P)]:
         paint_patch(s,0,lo,hi,m,count=28)
-    for lo,hi,m in [(rear,-.92,P),(-.92,-.61,P),(-.61,-.54,B),(-.54,-.48,B),
-                    (-.48,.894,G),(.894,.945,B),(.945,front,P)]:
+    for lo,hi,m in [(rear,-.92,P),(-.92,-.78,P),(-.78,-.737,P),(-.737,-.693,B),
+                    (-.693,.894,G),(.894,.945,B),(.945,front,P)]:
         if m==P:
-            paint_patch(s,1,lo,hi,m)
+            paint_patch(s,1,lo,hi,m,count=18)
         else:
             paint_patch(s,1,lo,hi,P,0,.057,3)
             paint_patch(s,1,lo,hi,B,.057,.118,2)
@@ -241,7 +257,7 @@ def bumper(e,t,z,depth=0):
     return x*t,end+(y-end)*abs(t)**3+e*(depth-.027*exp(-((z-.27)/.117)**2)*(1-t**4)),z
 
 for e,end in [(1,front),(-1,rear)]:
-    rim=[fn(f) for fn in sections[end] for f in span(0,1,12)[:-1]]+[outer[end]]
+    rim=[fn(f) for fn,n in zip(sections[end],(28,18,8,12)) for f in span(0,1,n)[:-1]]+[outer[end]]
     for s in (-1,1):
         surface(P,[[tuple(a+(b-a)*ease(f/.26) for a,b in zip((s*x,y,z+(.135-z)*f),bumper(e,s*x/outer[end][0],z+(.135-z)*f))) for x,y,z in rim]
                    for f in span(0,1,26)],(0,e,0))
@@ -306,18 +322,20 @@ for s in (-1,1):
     tube(K,[side(s,section(2.26)[0](t)) for t in span(0,.658,40)],.003)
     def seam(y0,y1,z0,z1):
         return [side(s,flank(y0+(y1-y0)*f,z0+(z1-z0)*f),.002) for f in span(0,1,16)[:-1]]
-    outline=[(.81,.727),(.821,.5),(.749,.254),(.707,.219),(-.313,.215),(-.395,.255),(-.563,.552),(-.546,.742)]
+    outline=[(.81,.727),(.821,.5),(.749,.254),(.707,.219),(-.265,.215),(-.349,.246),(-.532,.669),(-.592,.774)]
     tube(K,[p for (a,b),(c,d) in zip(outline,outline[1:]) for p in seam(a,c,b,d)],.003)
     oval(T,side(s,flank(-.398,.684),.004),(.012,.077,.014),18,6,.45)
     # Negative space in the flank curls around a rear shoulder intake.
     def duct(u,v,d):
-        y=-.948+.359*u+.084*(1-v)
-        z=.675-.055*u+.078*v-.23*(1-v)*u**.78
+        y=-1.023+.421*u+.128*(1-v)+.012*(1-v)**3
+        z=.719-.076*u+.076*v-.249*(1-v)*u**.88+.021*sin(pi*u)
         return side(s,flank(y,z),d)
-    surface(K,[[duct(u,v,.011) for v in span(0,1,13)] for u in span(.01,.98,26)],(s,0,0))
-    surface(C,[[duct(u,v,d) for v,d in [(.75,.011),(.88,.029),(.99,.026),(1.05,.001)]]
-               for u in span(0,1,26)],(s,0,0))
-    tube(B,[side(s,section(y)[1](.917),.003) for y in span(-.564,.915,62)],.009)
+    surface(K,[[duct(u,v,.009) for v in span(0,1,24)] for u in span(0,1,40)],(s,0,0))
+    surface(C,[[duct(u,v,d) for v,d in [(.69,.009),(.86,.031),(.99,.026),(1.05,.001)]]
+               for u in span(0,1,38)],(s,0,0))
+    surface(P,[[duct(u,v,d*sin(pi*u)+.009) for v,d in [(.5,.001),(.54,.024),(.58,.029),(.61,.002)]]
+               for u in span(0,1,38)],(s,0,0))
+    tube(B,[side(s,section(y)[1](.917),.003) for y in span(-.755,.915,78)],.009)
     tube(B,[(s*.772,.687,.812),(s*.839,.646,.876),(s*.94,.62,.892)],.019,12)
     oval(B,(s*.923,.603,.91),(.1154,.069,.042),24,10,.74)
     oval(P,(s*.923,.611,.934),(.115,.062,.032),24,10,.84)
@@ -389,8 +407,8 @@ for obj in bpy.context.scene.objects:
             # Sculpt the sockets, deck lip and belt crease across all trim.
             v.co.z+=a*.025*ease((z-.725)/.078)*ease((-y-2.038)/.091)
             r=sqrt((abs(x)-.663)**2+(z-.68)**2)
-            v.co.y+=a*(.109*ease((.166-r)/.057)+.029*exp(-((z-.533)/.049)**2))
-            v.co.z+=a*.043*ease((z-.769)/.082)*ease((abs(x)-.32)/.31)
+            v.co.y+=a*(.075*ease((.195-r)/.095)+.016*exp(-((z-.531)/.072)**2))
+            v.co.z+=a*.022*ease((z-.727)/.145)*ease((abs(x)-.32)/.31)
             # Roll the outer corners forward and form a lip above the lamps.
             corner=max(0,(abs(x)-.53)/.36)
             v.co.y+=a*(.108*corner**2-.019*ease((z-.699)/.078)*ease((.866-z)/.067))
@@ -400,19 +418,34 @@ for obj in bpy.context.scene.objects:
         v.co.y+=.02816*ease((-y-1.8)/.382)-.005*ease((y-1.8)/.58)
     obj.data.update()
 
+# Join the adjoining painted patches for uninterrupted specular highlights.
+import bmesh
+body=bpy.data.objects['Body'].data
+bm=bmesh.new()
+bm.from_mesh(body)
+skin=[v for v in bm.verts if all(body.materials[f.material_index]==mats[P] for f in v.link_faces)]
+bmesh.ops.remove_doubles(bm,verts=skin,dist=.00001)
+corners=[v for v in bm.verts if v.co.y<-1.95 and abs(v.co.x)>.54 and v.co.z>.387
+         and not v.is_boundary and all(body.materials[f.material_index]==mats[P] for f in v.link_faces)]
+for _ in range(5):
+    bmesh.ops.smooth_vert(bm,verts=corners,factor=.4,use_axis_x=True,use_axis_y=True,use_axis_z=True)
+bm.to_mesh(body)
+bm.free()
+body.update()
+
 # Turned parts retain circular sections even on a deeply curved fascia.
 for s in (-1,1):
     def bezel(m,x,y,z,profile_points):
-        surface(m,[[(s*(x+r*cos(a)),y+d+.31*r*cos(a),z+r*sin(a))
+        surface(m,[[(s*(x+r*cos(a)),y+d+(.53 if z>.5 else .21)*r*cos(a),z+r*sin(a))
                     for a in span(0,2*pi,72)[:-1]] for r,d in profile_points],(0,-1,0),True,True)
     for material,profile_points in [
-        (P,[(.154,.127),(.144,.066),(.135,.019),(.124,.002),(.118,.006),(.116,.023)]),
+        (P,[(.15,.096),(.142,.062),(.135,.019),(.124,.002),(.118,.006),(.116,.023)]),
         (K,[(.116,.023),(.112,.048),(.001,.048)]),
         (D,[(.109,.037),(.105,.022),(.096,.015),(.064,.017),(.054,.03)]),
         (R,[(.098,.017),(.095,.012),(.085,.012),(.081,.016)]),
         (A,[(.057,.029),(.054,.024),(.051,.026)]),
         (B,[(.051,.026),(.043,.027),(.001,.022)])]:
-        bezel(material,.663,-2.119,.68,profile_points)
+        bezel(material,.663,-2.116,.68,profile_points)
     for material,profile_points in [
         (K,[(.097,.098),(.093,.017),(.001,.017)]),
         (A,[(.079,.066),(.077,-.002),(.071,-.004),(.065,.012)]),
@@ -460,7 +493,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-folder=Path(__file__).resolve().parents[1]/'builds/models-0.15'
+folder=Path(__file__).resolve().parents[1]/'builds/models-0.16'
 folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder/'Iskra.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'assets/Iskra.glb'),
