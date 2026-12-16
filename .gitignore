@@ -1,0 +1,7 @@
+.godot/
+builds/
+*.bundle
+*.log
+*.tmp
+*.exe
+*.zip
