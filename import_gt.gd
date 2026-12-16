@@ -1,7 +1,9 @@
 @tool
 extends EditorScenePostImport
 
-const INSET=.115
+const INSET=.1305
+const HALF_BASE=1.325
+const AXLE_CENTER=.0855
 
 func model_transform(node:Node3D,scene:Node)->Transform3D:
 	var local:=node.transform
@@ -14,8 +16,12 @@ func model_transform(node:Node3D,scene:Node)->Transform3D:
 # assemblies translate as complete rigid units. Keep the GLB source intact.
 func shape(p:Vector3)->Vector3:
 	p.x-=INSET*signf(p.x)*smoothstep(0.,.77,absf(p.x))
-	p.y+=.106*smoothstep(.72,1.15,p.y)
-	p.z+=.065*smoothstep(1.86,2.42,p.z)-.168*smoothstep(1.68,1.94,-p.z)
+	p.y+=.081*smoothstep(.72,1.15,p.y)
+	# Move each complete arch inward. Blend that shift out on the bumpers.
+	var z:=p.z-AXLE_CENTER
+	var axle_shift:=(1.4-HALF_BASE)*smoothstep(.18,.95,absf(z))
+	p.z-=signf(z)*axle_shift
+	p.z+=.155*smoothstep(1.86,2.331,z)-.243*smoothstep(1.77,2.025,-z)
 	return p
 
 func reshape_body(obj:MeshInstance3D,scene:Node):
@@ -104,8 +110,13 @@ func _post_import(scene:Node)->Object:
 	for pivot in wheels:
 		if pivot.name not in ["WheelFrontL","WheelFrontR","WheelRearL","WheelRearR"]:continue
 		var xf:=model_transform(pivot,scene)
-		var shift:=Vector3.LEFT*signf(xf.origin.x)*INSET
+		var shift:=Vector3.ZERO
+		var front:=pivot.name.begins_with("WheelFront")
+		shift.x=signf(xf.origin.x)*(.8395 if front else .8245)-xf.origin.x
+		shift.z=AXLE_CENTER+(HALF_BASE if front else -HALF_BASE)-xf.origin.z
 		pivot.translate_object_local(xf.basis.inverse()*shift)
+		# The GLB has 384 mm tyres; the loaded hub stands 361 mm off the road.
+		pivot.scale*=.36066/.384
 	for obj in scene.find_children("*","MeshInstance3D",true,false):
 		if not obj.find_parent("Wheel*"):reshape_body(obj,scene)
 		for i in obj.mesh.get_surface_count():

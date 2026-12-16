@@ -401,14 +401,20 @@ for s,lr in [(-1,'L'),(1,'R')]:
 # hub coordinates in the same space as the brake assemblies.
 for obj in bpy.context.scene.objects:
     if obj.type!='MESH':continue
-    obj.location.x*=.928
     wheel=obj.name.startswith(('Wheel','Pad'))
+    if wheel:
+        obj.location.x=(.769 if obj.location.y>0 else .767)*(1 if obj.location.x>0 else -1)
+        obj.location.y=1.242 if obj.location.y>0 else -1.242
     for vertex in obj.data.vertices:
         p=vertex.co
-        p.x*=.866 if wheel and obj.location.y>0 else .928
-        if not wheel:
+        if wheel:
+            p.x*=.801 if obj.location.y>0 else .865
+        else:
+            # Narrow the shoulder, retaining the outboard tips of the mirrors.
+            p.x*=.8955+.019*eased((abs(p.x)-.944)/.138)*eased((p.z-.86)/.045)
             p.y+=.078*eased((-p.y-1.664)/.51)
-            p.z-=.017*eased((p.z-.836)/.433)
+            p.y-=(1 if p.y>0 else -1)*eased(abs(p.y)/.85)*(.028-.0116*eased((abs(p.y)-1.67)/.489))
+            p.z-=.024*eased((p.z-.836)/.433)
     obj.data.update()
 bpy.context.view_layer.update()
 for obj in bpy.context.scene.objects:

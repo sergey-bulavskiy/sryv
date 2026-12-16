@@ -493,7 +493,7 @@ for s in (-1,1):
 
 # Fit the body stations to the final chassis. Keep wheel centres symmetric
 # about the physics origin and scale the tyres uniformly in the rolling plane.
-half_base = 1.499
+half_base = 1.4985
 radius = .405
 
 
@@ -501,7 +501,8 @@ def coachwork(x,y,z):
     y = line(y,[(-2.50,-2.563),(-1.46,-half_base),(1.46,half_base),(2.47,2.408)])
     z = line(z,[(0,0),(.38,radius),(.815,.871),(1.145,1.261),
                 (1.405,1.505),(1.758,1.822),(2,2.064)])
-    return x,y,z
+    # Tuck the wheel arch shoulders in, keeping the side mirrors outboard.
+    return x*(.97+.029*min(1,max(0,(z-1.14)/.14))),y,z
 
 
 for pivot, material in groups:

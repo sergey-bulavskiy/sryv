@@ -5,6 +5,22 @@ func key(node,k):
 	e.pressed=true
 	node._input(e)
 func _initialize():run.call_deferred()
+
+func check_proportions(car,kind:int):
+	# Measure the actual imported vertices, including both mirrors, in vehicle space.
+	var bounds:=AABB()
+	for obj in car.find_children("*","MeshInstance3D",true,false):
+		var local:Transform3D=car.global_transform.affine_inverse()*obj.global_transform
+		for i in obj.mesh.get_surface_count():
+			for point in obj.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+				bounds=bounds.expand(local*point)
+	var expected:Vector3=[Vector3(2.077,1.206,4.605),Vector3(2.209,1.821,4.949),Vector3(1.994,1.269,4.456)][kind]
+	print("Model ",kind," dimensions ",bounds.size," floor ",bounds.position.y)
+	assert(bounds.size.distance_to(expected)<.006)
+	assert(absf(bounds.position.y+.69)<.002)
+	var track:float=car.hubs[1].position.x-car.hubs[0].position.x
+	assert(absf(track-[1.679,1.702,1.538][kind])<.002)
+
 func run():
 	var node=load("res://main.tscn").instantiate()
 	root.add_child(node)
@@ -53,7 +69,8 @@ func run():
 			assert(node.car.get_child(0).scale.is_equal_approx(Vector3.ONE))
 			assert(absf(node.car.radius-[.36066,.405,.345][node.c])<.001)
 			var base:float=node.car.hubs[2].position.z-node.car.hubs[0].position.z
-			assert(absf(base-[2.80,2.998,2.54][node.c])<.005)
+			assert(absf(base-[2.650,2.997,2.484][node.c])<.002)
+			if open_mode:check_proportions(node.car,node.c)
 			assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
 			assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
 			assert(node.camera.environment==node.studio and not node.world.visible)
