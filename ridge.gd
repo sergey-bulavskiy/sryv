@@ -34,10 +34,10 @@ func build(sim):
 	env.sky=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color(["acb9ed","b3d6ff","7583c3"][a.course])
-	env.ambient_light_energy=.52
+	env.ambient_light_energy=.46
 	env.fog_enabled=true
 	env.fog_light_color=sk.sky_horizon_color
-	env.fog_density=.00185
+	env.fog_density=.00155
 	env.fog_sky_affect=.1
 	env.fog_light_energy=.67
 	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
@@ -45,7 +45,8 @@ func build(sim):
 	world.environment=env
 	add_child(world)
 	var sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-18,-66,0)
+	# Keep side lighting across the banks while reaching into downhill dips.
+	sun.rotation_degrees=Vector3(-25,-68,0)
 	sun.light_color=Color(["ffd2ac","fff0e2","ffb4cc"][a.course])
 	sun.light_energy=1.05
 	sun.shadow_enabled=true

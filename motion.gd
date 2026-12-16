@@ -3,6 +3,8 @@ extends RefCounted
 const LENGTH = [1850,2400,3100]
 const MASS = [1360.,1780.,1210.]
 const BASE = [1.32,1.46,1.27]
+const HAND_GRIP := .43
+const GRIP_RECOVERY_TIME := .15
 var course:int
 var model:int
 var x:=0.
@@ -26,6 +28,7 @@ var travel:=[0.,0.,0.,0.]
 var clock:=0.
 var peak:=0.
 var grip:=0.
+var rear_grip_factor:=1.
 var last_jump:=0.
 
 var freeride:=false
@@ -104,14 +107,18 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		air=0.
 		var mu:float=[.63,.56,.52][course]*(.97+.03*cos(.037*d+.23*x))
 		grip=mu
+		# Release braking immediately, then rebuild rear traction on snow.
+		var recovery_step:=(1.-HAND_GRIP)*dt/GRIP_RECOVERY_TIME
+		rear_grip_factor=HAND_GRIP if hand else move_toward(rear_grip_factor,1.,recovery_step)
 		# Axle slip angles, friction circle and reduced rear grip under braking.
 		for i in 2:
 			var lever:=base if i==0 else -base
 			var cap:=minf(load[i],8.)*mu
 			var drive:float=gas*[5.4,4.9,6.1][model]*.5/(1.+forward*.018)-brake*(4.4 if i==0 else 3.1)
-			if hand and i==1:
-				cap*=.43
-				drive=-cap*.78
+			if i==1:
+				cap*=rear_grip_factor
+				if hand:
+					drive=-cap*.78
 			var longitudinal:=clampf(drive,-.92*cap,.86*cap)
 			var limit:=sqrt(maxf(0.,cap*cap-longitudinal*longitudinal*.72))
 			var alpha:=atan2(lateral+spin*lever,maxf(forward,4.))-(angle if i==0 else 0.)

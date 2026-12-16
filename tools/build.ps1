@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+(\.\d+){1,3}$')][string]$Version,
     [Parameter(Mandatory)][string]$Godot,
-    [ValidateRange(1,3600)][int]$TimeoutSeconds = 180
+    [ValidateRange(1,3600)][int]$TimeoutSeconds = 180,
+    [switch]$TestsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +72,7 @@ try {
     [IO.File]::WriteAllText($project, $config)
     Invoke-CheckedGodot $smoke '--headless --editor --quit'
     Invoke-CheckedGodot $smoke '--headless -s smoke.gd' '(?m)^PASS\b'
+    if ($TestsOnly) { return }
 
     Invoke-CheckedGodot $root ('--headless --export-release Windows "' + $stage + '\Sryv.exe"')
     foreach ($name in 'README.md','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt') {

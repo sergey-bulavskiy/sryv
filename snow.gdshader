@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 varying vec3 p;
+varying float steepness;
 float hash(vec2 v){return fract(sin(dot(mod(v,512.),vec2(41.53,79.7)))*4182.21);}
 float noise(vec2 v){
  vec2 a=floor(v),b=fract(v);
@@ -36,17 +37,24 @@ void vertex(){
  float x=VERTEX.x, d=-VERTEX.z;
  VERTEX.y=height_at(x,d);
  NORMAL=normalize(vec3(height_at(x-.5,d)-height_at(x+.5,d),1.,height_at(x,d+.5)-height_at(x,d-.5)));
+ // Use the unperturbed surface so the tint stays fixed as the camera turns.
+ steepness=1.-smoothstep(.85,.985,NORMAL.y);
  p=VERTEX;
 }
 void fragment(){
  vec2 uv=p.xz;
- float fine=noise(uv*vec2(4.,1.4));
- float n=noise(uv*.2)*.5+noise(uv*vec2(.65,.09))*.32+fine*.18;
- float ruts=abs(fract((uv.x+.6*sin(uv.y*.035))*.15)-.5);
- float track=1.-smoothstep(.012,.036,abs(ruts-.135));
+ // Fade small features when a pixel covers several grains of snow.
+ vec2 footprint=fwidth(uv);
+ float detail=1.-smoothstep(.05,.32,max(footprint.x,footprint.y*.35));
+ float fine=(noise(uv*vec2(4.,1.4))-.5)*detail;
+ float drift=noise(uv*.055)-.5;
+ float wind=(noise(vec2(uv.x*.62+uv.y*.17+drift,uv.y*.09))-.5)
+            *(1.-smoothstep(.35,2.,max(footprint.x,footprint.y*.3)));
  float finish=freeride ? 0. : 1.-smoothstep(.85,1.15,abs(uv.y+goal));
- ALBEDO=mix(vec3(.32,.43,.65),vec3(.82,.89,.98),n)-.028*track;
+ ALBEDO=mix(vec3(.67,.76,.88),vec3(.46,.59,.79),steepness);
+ ALBEDO+=vec3(.14*drift+.11*wind+.08*fine);
  ALBEDO=mix(ALBEDO,vec3(.98,.21,.045),finish);
- ROUGHNESS=.72-.22*track;
- NORMAL=normalize(NORMAL+vec3(.055*(fine-.5),0.,.04*(n-.5)));
+ ROUGHNESS=.78-.16*steepness+.08*wind;
+ vec3 ripple=vec3(.055*fine+.035*wind,0.,.025*wind);
+ NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*ripple);
 }

@@ -1,5 +1,35 @@
 extends SceneTree
+
+func test_rear_grip_recovery()->bool:
+	for course in 3:
+		var a=preload("motion.gd").new(course,1,true)
+		var peak_slip:=0.
+		for i in 945:
+			a.tick(1./120.,1.,0.,1. if i>=840 else 0.,i>=840)
+			peak_slip=maxf(peak_slip,absf(a.slip))
+		if not is_equal_approx(a.rear_grip_factor,.43):
+			return false
+		for i in 505:
+			var previous:float=a.rear_grip_factor
+			a.tick(1./120.,1.,0.,0.,false)
+			peak_slip=maxf(peak_slip,absf(a.slip))
+			var change:float=a.rear_grip_factor-previous
+			if change<0. or change>.05 or a.rear_grip_factor>1.:
+				return false
+			if i==8 and (a.rear_grip_factor<.6 or a.rear_grip_factor>.85):
+				return false
+			if i==29 and not is_equal_approx(a.rear_grip_factor,1.):
+				return false
+		print(course," freeride handbrake peak=",rad_to_deg(peak_slip)," residual=",rad_to_deg(a.slip))
+		if peak_slip<deg_to_rad(3.) or peak_slip>deg_to_rad(12.) or absf(a.slip)>.02:
+			return false
+	return true
+
 func _initialize():
+	if not test_rear_grip_recovery():
+		printerr("Freeride rear grip recovery failed")
+		quit(1)
+		return
 	for t in 3:
 		for c in 3:
 			var a=preload("motion.gd").new(t,c,true)
