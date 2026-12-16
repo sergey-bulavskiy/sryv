@@ -1,0 +1,196 @@
+extends Node3D
+const Sim=preload("motion.gd")
+const Car=preload("car.gd")
+const Ridge=preload("ridge.gd")
+var a
+var car
+var world
+var camera=Camera3D.new()
+var freeride:=true
+var t:=0
+var c:=0
+var state:=0
+var view:=0
+var cy:=0.
+var fx=preload("effects.gd").new()
+var hud=CanvasLayer.new()
+var title
+var info
+var hint
+var stats
+var speed
+var bar
+var slide
+var echo_car
+var best=[]
+var path=[]
+var record:=0.
+var fps
+var economy=false
+var settings=ConfigFile.new()
+const TRACK=["ЛИЛОВЫЙ ПЕРЕВАЛ","ХОЛОДНЫЙ ФРОНТ","ПОЛЯРНАЯ НОЧЬ"]
+const CARS=["ИСКРА   /   GT","ТИТАН   /   AWD","ВИХРЬ   /   RS"]
+func label(x,y,size,color=Color.WHITE):
+	var l=Label.new()
+	l.position=Vector2(x,y)
+	l.add_theme_font_size_override("font_size",size)
+	l.add_theme_color_override("font_color",color)
+	l.add_theme_color_override("font_shadow_color",Color(0,0,.1,.56))
+	l.add_theme_constant_override("shadow_offset_y",2)
+	hud.add_child(l)
+	return l
+func _ready():
+	add_child(camera)
+	add_child(fx)
+	camera.far=1250
+	add_child(hud)
+	var panel=ColorRect.new()
+	panel.color=Color("0c1426e9")
+	panel.size=Vector2(470,720)
+	hud.add_child(panel)
+	title=label(54,116,100)
+	info=label(62,286,23)
+	hint=label(62,538,19,Color("ff9055"))
+	for rect in [Rect2(24,22,510,52),Rect2(24,582,352,108)]:
+		var bg=ColorRect.new()
+		bg.position=rect.position
+		bg.size=rect.size
+		bg.color=Color("091328bd")
+		hud.add_child(bg)
+	stats=label(42,32,21)
+	speed=label(42,581,56)
+	slide=label(48,655,18)
+	bar=ColorRect.new()
+	bar.color=Color("ff612a")
+	hud.add_child(bar)
+	settings.load("user://times.cfg")
+	fps=label(930,32,19)
+	fps.hide()
+	economy=settings.get_value("video","eco",false)
+	setup()
+func setup():
+	fx.samples.clear()
+	fx.trail.clear_surfaces()
+	a=Sim.new(t,c,freeride)
+	cy=a.y
+	if not world or world.a.course!=t or world.a.freeride!=freeride:
+		if world:
+			remove_child(world)
+			world.queue_free()
+		world=Ridge.new()
+		add_child(world)
+		world.build(a)
+		apply_quality()
+	if car:
+		car.queue_free()
+		echo_car.queue_free()
+	world.skyline.position=Vector3.ZERO
+	car=Car.new()
+	add_child(car)
+	car.build(c,a.BASE[c])
+	car.update_pose(a,false,0.)
+	echo_car=Car.new()
+	add_child(echo_car)
+	echo_car.build(c,a.BASE[c],true)
+	echo_car.hide()
+	record=settings.get_value(str("open_",t,c),"time",0.)
+	best=settings.get_value(str("open_",t,c),"path",[])
+	path=[]
+	menu()
+func menu():
+	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
+	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
+	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]
+	var pb="—" if not record else "%.2f с"%record
+	info.text=("TAB   /   ФРИРАЙД" if freeride else "TAB   /   НА ВРЕМЯ")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Свободный склон" if freeride else "Рекорд   "+pb)
+	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,a.peak*3.6,a.flight]
+	elif state>=2:info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полете   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
+	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\n\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
+func _input(e):
+	if not e is InputEventKey or not e.pressed or e.echo:return
+	var k=e.physical_keycode
+	if k==KEY_F3:fps.visible=not fps.visible
+	if k==KEY_F2:
+		economy=not economy
+		apply_quality()
+		fps.show()
+		settings.set_value("video","eco",economy)
+		settings.save("user://times.cfg")
+	if k==KEY_M:fx.muted=not fx.muted
+	if k==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if DisplayServer.window_get_mode()==0 else DisplayServer.WINDOW_MODE_WINDOWED)
+	if k==KEY_ESCAPE:
+		if state==0:get_tree().quit()
+		elif state==1:state=2;menu()
+		else:state=0;setup()
+	elif k==KEY_ENTER or k==KEY_R:
+		if state==3 or k==KEY_R:setup()
+		state=1
+		menu()
+	elif k==KEY_C:view=(view+1)%3
+	elif state==0:
+		if k==KEY_TAB:freeride=not freeride;setup()
+		if k==KEY_LEFT or k==KEY_RIGHT:t=posmod(t+(1 if k==KEY_RIGHT else -1),3);setup()
+		if k==KEY_UP or k==KEY_DOWN:c=posmod(c+(1 if k==KEY_DOWN else -1),3);setup()
+func held(k):return Input.is_physical_key_pressed(k)
+func world_height(x,d):return a.h(x,d)
+func _physics_process(dt):
+	fx.update(a,car,state==1,held(KEY_W) or held(KEY_UP),dt)
+	if state==0:
+		camera.position=Vector3(-5.25,a.y+2.06,6.45)
+		camera.look_at(Vector3(-1.53,a.y,-1.23))
+		camera.fov=41.
+		return
+	if state!=1:return
+	var gas=held(KEY_W) or held(KEY_UP)
+	var brake=held(KEY_S) or held(KEY_DOWN)
+	var turn=int(held(KEY_D) or held(KEY_RIGHT))-int(held(KEY_A) or held(KEY_LEFT))
+	a.tick(dt,float(gas),float(brake),turn,held(KEY_SPACE))
+	car.update_pose(a,brake,dt)
+	cy=lerpf(cy,a.y+a.w*.075,dt*12.)
+	var dist=[8.,13.,4.5][view]
+	var pull=clampf(a.v/65.,0.,1.) if freeride and view!=2 else 0.
+	dist+=pull*7.
+	var behind=a.x-a.u*(.13+.11*pull)
+	var height=world_height(behind,a.d-dist)
+	var above=maxf(cy+[3.5,6.4,2.1][view],height+[2.75,4.6,1.5][view])
+	above+=pull*3.1
+	camera.position=Vector3(behind,above,-a.d+dist)
+	var target=world_height(a.x+a.u*.4,a.d+18)+1.85
+	camera.look_at(Vector3(a.x+a.u*.4,lerpf(target,a.y-2.6,.32),-a.d-18))
+	world.skyline.position=Vector3(a.x,a.y,-a.d) if freeride else Vector3(a.x*.9,a.y*.92,-a.d*.94)
+	camera.fov=58.+a.v*.22
+	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
+	speed.text="%03d км/ч"%(a.v*3.6)
+	slide.text="В ПОЛЕТЕ   %.2f с"%a.air if a.air>.09 else ("СКОЛЬЖЕНИЕ   %.1f°"%absf(rad_to_deg(a.slip)) if absf(a.slip)>.04 else "СНЕГ    /    %d м"%a.d)
+	if freeride:
+		stats.text="ФРИРАЙД     /     %.2f с      •      %.2f км"%[a.clock,a.d*.001]
+		bar.hide()
+		return
+	bar.size=Vector2(get_viewport().get_visible_rect().size.x*a.d/Sim.LENGTH[t],5)
+	if path.size()<=a.clock*10:path.append(car.transform)
+	var i=floori(a.clock*10.)
+	if i+1<best.size():
+		echo_car.transform=best[i].interpolate_with(best[i+1],a.clock*10.-i)
+		echo_car.visible=echo_car.position.distance_to(car.position)>2.6
+	else:echo_car.hide()
+	if a.d>=Sim.LENGTH[t]:
+		state=3
+		if not record or a.clock<record:
+			record=a.clock
+			settings.set_value(str("open_",t,c),"time",record)
+			settings.set_value(str("open_",t,c),"path",path)
+			settings.save("user://times.cfg")
+		menu()
+func apply_quality():
+	var vp=get_viewport()
+	vp.msaa_3d=Viewport.MSAA_DISABLED if economy else Viewport.MSAA_2X
+	vp.scaling_3d_scale=.78 if economy else 1.
+	for node in world.get_children():
+		if node is DirectionalLight3D:
+			node.directional_shadow_max_distance=45. if economy else 88.
+			node.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL if economy else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		if node is MeshInstance3D and node.visibility_range_end>0 and node.visibility_range_end<500:
+			node.visibility_range_end=300. if economy else 470.
+func _process(_dt):
+	if fps.visible:
+		fps.text=("%d FPS   /   "%Engine.get_frames_per_second())+("ПРОИЗВОДИТЕЛЬНОСТЬ" if economy else "КАЧЕСТВО")

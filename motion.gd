@@ -1,0 +1,150 @@
+extends RefCounted
+
+const LENGTH = [1850,2400,3100]
+const MASS = [1360.,1780.,1210.]
+const BASE = [1.32,1.46,1.27]
+var course:int
+var model:int
+var x:=0.
+var d:=0.
+var y:=0.
+var v:=0.
+var u:=0.
+var w:=0.
+var pitch:=0.
+var roll:=0.
+var yaw:=0.
+var spin:=0.
+var pitch_rate:=0.
+var roll_rate:=0.
+var steer:=0.
+var slip:=0.
+var air:=0.
+var flight:=0.
+var landing:=0.
+var travel:=[0.,0.,0.,0.]
+var clock:=0.
+var peak:=0.
+var grip:=0.
+var last_jump:=0.
+
+var freeride:=false
+func _init(t=0,c=0,open=false):
+	freeride=open
+	course=t
+	model=c
+	y=h(0.,0.)+.69
+	pitch=atan((h(0.,1.)-h(0.,-1.))*.5)
+
+# Broad diagonal ridges, bowls and rounded lips. Shared with snow.gdshader.
+func h(a:float,s:float)->float:
+	if freeride:
+		var phase:=.016*a+.0018*s+course+.72*sin(.004*s)
+		var bank:=pow(.5+.5*cos(phase),3.)*(31.+9.*cos(.006*s+course))
+		var rolloff:=7.*sin(.009*s+.006*a+course)+2.*sin(.016*s-.011*a)
+		var z0:=s+110.+45.*sin(.009*a+course)
+		var step0:=floorf(z0/490.)
+		var edge:=z0-490.*step0-245.
+		return -(.308+.025*course)*s+bank+rolloff-5.*step0-2.5*(1.+tanh(edge/26.))+.11*sin(.043*s+.037*a)
+	var span:=384.-course*28.
+	var z:=s+46.+27.*sin(.006*a+.6*course)
+	var k:=floorf(z/span)
+	var r:=z-span*(k+.5)
+	var lip:=(1.68+.12*course)*(1.+.15*sin(.031*a+.011*s))
+	var swell:=4.7*sin(.012*s+course+.009*a)+1.6*sin(.019*s-.014*a)
+	var bowl:=7.*cos(.014*a+.004*s+course)*sin(.007*s)
+	var ridge:=pow(.5+.5*cos(.015*a-.0025*s+.5*course),4.)*17.*(.5-.5*cos(.007*s))
+	return -(.218+.038*course)*s+swell+bowl+ridge-3.5*k-1.75*(1.+tanh(r/19.))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a)
+
+func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
+	var m:float=MASS[model]
+	var base:float=BASE[model]
+	var lift:=0.
+	var tx:=0.
+	var tz:=0.
+	var downhill:=0.
+	var across:=0.
+	var load:=[0.,0.]
+	var cs:=cos(yaw)
+	var sn:=sin(yaw)
+	var stiffness:float=[94.,77.,111.][model]
+	var sag:=9.81/stiffness
+	for i in 4:
+		var side:=.84 if i%2 else -.84
+		var f:=base if i<2 else -base
+		var a:=x+side*cs+f*sn
+		var s:=d+f*cs-side*sn
+		var sx:=(h(a+.15,s)-h(a-.15,s))/.3
+		var sd:=(h(a,s+.15)-h(a,s-.15))/.3
+		var comp:=.69+sag+h(a,s)-y-f*sin(pitch)-side*sin(roll)
+		travel[i]=clampf(comp-sag,-sag,.205)
+		if comp<=0.: continue
+		var speed:=sx*(u+spin*(s-d))+sd*(v-spin*(a-x))-w-f*pitch_rate-side*roll_rate
+		var damper:=speed*(8.4 if speed>0 else 13.2)
+		var bump:=maxf(0.,comp-sag-.135)
+		var force:=clampf(stiffness*comp+damper+4300.*bump*bump,0.,110.)*.25
+		lift+=force
+		load[i>>1]+=force
+		tx+=force*f
+		tz+=force*side
+		downhill-=sd*force
+		across-=sx*force
+	landing=move_toward(landing,0.,dt*3.)
+	steer=lerpf(steer,turn,dt*6.8)
+	var lateral:=u*cs-v*sn
+	var forward:=maxf(0.,v*cs+u*sn)
+	slip=atan2(lateral,maxf(forward,6.))
+	var angle:=steer*(.025+.4/(1.+forward*forward*.008))
+	var ax:=0.
+	var ay:=0.
+	if lift>.05:
+		if air>.14:
+			last_jump=air
+			landing=minf(1.,air)
+		air=0.
+		var mu:float=[.63,.56,.52][course]*(.97+.03*cos(.037*d+.23*x))
+		grip=mu
+		# Axle slip angles, friction circle and reduced rear grip under braking.
+		for i in 2:
+			var lever:=base if i==0 else -base
+			var cap:=minf(load[i],8.)*mu
+			var drive:float=gas*[5.4,4.9,6.1][model]*.5/(1.+forward*.018)-brake*(4.4 if i==0 else 3.1)
+			if hand and i==1:
+				cap*=.43
+				drive=-cap*.78
+			var longitudinal:=clampf(drive,-.92*cap,.86*cap)
+			var limit:=sqrt(maxf(0.,cap*cap-longitudinal*longitudinal*.72))
+			var alpha:=atan2(lateral+spin*lever,maxf(forward,4.))-(angle if i==0 else 0.)
+			var corner:=-limit*tanh(alpha*(15. if i==0 else 17.))*minf(1.,forward*.4)
+			ax+=longitudinal
+			ay+=corner
+			spin+=corner*lever*dt/1.82
+		# Mild steering return and stability assistance at large slip angles.
+		spin+=dt*(slip*(1.9 if hand else 4.1)-spin*2.1-yaw*1.35)
+	else:
+		air+=dt
+		flight+=dt
+		spin*=exp(-dt*1.65)
+		pitch_rate+=dt*(-.045*gas+.55*brake-pitch_rate*1.7)
+	spin=clampf(spin,-.68,.68)
+	yaw=clampf(yaw+dt*spin,-.65,.65)
+	pitch_rate+=dt*((tx+.49*ax)/1.85-.44*pitch_rate)
+	roll_rate+=dt*((tz+.5*ay)/.91-.58*roll_rate)
+	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
+	roll=clampf(roll+dt*roll_rate,-.42,.42)
+	v=maxf(0.,v+dt*(ax*cs-ay*sn+downhill-((.00070 if freeride else .0012)*1360./m+.00018)*v*v-.23))
+	u+=dt*(ay*cs+ax*sn+across*0.25-.075*u)
+	w+=dt*(lift-9.81)
+	y+=w*dt
+	x+=dt*u
+	d+=dt*v
+	# End of bump-stop travel. Absorb remaining inward velocity relative to the snow.
+	var floor_y:=h(x,d)+.405
+	if y<floor_y:
+		var surface_speed:=(h(x+dt*u,d+dt*v)+.405-floor_y)/dt
+		y=floor_y
+		w=maxf(w,surface_speed)
+		pitch_rate*=.42
+		roll_rate*=.42
+	clock+=dt
+	peak=maxf(peak,v)
