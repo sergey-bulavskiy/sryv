@@ -138,8 +138,8 @@ stations=[
     (.948,.861,.729,.847,.782,.791,.852,.833,.96),
     (1.094,.794,.71,.809,.781,.809,.853,.848,.975),
     (1.325,.74,.63,.781,.763,.827,.84,.859,.98),
-    (1.624,.68,.598,.724,.745,.795,.824,.809,.963),
-    (1.947,.605,.535,.651,.723,.707,.801,.726,.934),
+    (1.624,.675,.598,.714,.745,.795,.824,.827,.963),
+    (1.947,.595,.535,.631,.723,.707,.801,.743,.934),
     (2.168,.536,.513,.565,.699,.615,.768,.648,.913),
     (2.32,.484,.485,.506,.635,.547,.747,.568,.882),
     (2.392,.449,.471,.458,.62,.483,.715,.499,.847),
@@ -157,15 +157,21 @@ def section(y):
     wrap=-.24*ease((y-1.79)/.62)+.134*ease((-y-1.75)/.446)
     def roof(f):
         hood=ease((y-1.04)/.28)*ease((2.38-y)/.33)
-        scallop=.034*hood*exp(-((f-.72)/.173)**2)
-        return x*f,y-rake*f*f+wrap*(x*f/w)**3,c+(h-c)*(.59*f*f+.41*f**6)-scallop
+        scallop=.018*hood*exp(-((f-.72)/.173)**2)
+        return x*f,y-rake*f*f+wrap*(x*f/w)**3,c+(h-c)*(.81*f*f+.19*f**4)-scallop
+    # Blend the hood and both inner wing patches into a single arc,
+    # matching the hood tangent at x and flattening at the crest.
+    def wing(xx,z):
+        f=(xx-x)/(u-x)
+        arc=h+(g-h)*ease(f)+(u-x)*2.38*(h-c)/x*f*(1-f)**2
+        return z+(arc-z)*ease((y-1.07)/.34)
     def pillar(f):
         crown=sin(pi*f)*ease((h-l)/.24)
         xx=x+(b-x)*f+.016*crown
-        return xx,y-rake+wrap*(xx/w)**3,h+(l-h)*f+.009*crown
+        return xx,y-rake+wrap*(xx/w)**3,wing(xx,h+(l-h)*f+.009*crown)
     def shoulder(f):
         xx=b+(u-b)*f
-        return xx,y-rake*(1-f)+wrap*(xx/w)**3,l+(g-l)*(.5-.5*cos(pi*f))
+        return xx,y-rake*(1-f)+wrap*(xx/w)**3,wing(xx,l+(g-l)*(.5-.5*cos(pi*f)))
     def roll(f):
         a=f*pi/2
         xx=u+(w-u)*sin(a)
@@ -185,7 +191,7 @@ def flank(y,z):
     cove=exp(-((y+.66)/.29)**2-((z-.593)/.157)**2)
     xx=x-.07*(1-sill)-.028*ease((h-z)/.21)-.081*door*hollow-.098*cove
     xx+=.018*exp(-((r-.416)/.058)**2)+.012*exp(-((z-.222)/.044)**2)
-    return xx,v,z
+    return x+(xx-x)*ease((h-z)/.065),v,z
 
 arcs=[[ax+.393*sin(a) for a in span(-pi/2,pi/2,52)] for ax in (-1.325,1.325)]
 runs=[span(rear,-1.718,30),span(-.932,.932,74),span(1.718,front,48)]
@@ -264,11 +270,11 @@ for s in (-1,1):
                    for v in span(0,1,12)],(0,1,0))
     # Headlamp beds follow the rolled shoulder instead of facing dead ahead.
     def lamp(v,f,d):
-        y=2.293-.548*v
+        y=2.325-.51*v
         a=.03+.91*v
         # Across the crest: the inner edge follows the hood, the outer edge
         # turns down onto the fender so both lamps read in three-quarter view.
-        t=-.075+.117*v+(.086-.036*v)*sin(pi*a)**.65*(2*f-1)
+        t=-.108+.138*v+(.115-.044*v)*sin(pi*a)**.55*(2*f-1)
         patches=section(y)
         c,x,h,l,b,u,g,w=profile(stations,y)
         if t<l-u:
@@ -283,8 +289,8 @@ for s in (-1,1):
         surface(material,[[lamp(v,u,d) for u in span(start,end,7)]
                           for v in span(.015,.982,64)],(s,1,1))
     for j in range(3):
-        surface(H,[[lamp(v,u,.015) for u in span(.35,.76,4)]
-                   for v in span(.153+j*.137,.222+j*.137,4)],(s,1,1))
+        surface(H,[[lamp(v,u,.015) for u in span(.32,.815,6)]
+                   for v in span(.186+j*.155,.267+j*.155,4)],(s,1,1))
     # Panel cut lines return into the shoulder and lower sill.
     tube(K,[side(s,section(y)[0](.87-.18*(y-1.08))) for y in span(1.075,2.26,65)],.003)
     tube(K,[side(s,section(2.26)[0](t)) for t in span(0,.658,40)],.003)
@@ -391,7 +397,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-folder=Path(__file__).resolve().parents[1]/'builds/models-0.12'
+folder=Path(__file__).resolve().parents[1]/'builds/models-0.13'
 folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder/'Iskra.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'assets/Iskra.glb'),

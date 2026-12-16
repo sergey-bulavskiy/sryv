@@ -37,10 +37,14 @@ var flow_bonus:=0.
 
 var freeride:=false
 var map_id:=0
+var rocks
+var crashes:=0
+var recovery:=0.
 func _init(t=0,c=0,open=false,number:=0):
 	freeride=open
 	map_id=number if open else 0
 	course=t
+	rocks=preload("rock_field.gd").new(map_id+1000003*t,0. if open else float(LENGTH[t]))
 	model=c
 	y=h(0.,0.)+.69
 	pitch=atan((h(0.,1.)-h(0.,-1.))*.5)
@@ -74,10 +78,15 @@ func h(a:float,s:float)->float:
 		ribs=.5+.5*cos(.041*a+.006*s+.75*bend)
 	var reach:=.5+.5*sin(.013*s+.008*a+course+1.1*bend+shift)
 	var ribs_height:=ribs*ribs*(5.+8.*reach)
-	var relief:=ribs_height*smoothstep(0.,120.,s)*(1.-.9*smoothstep(640.,1370.,s))
+	var relief:=ribs_height*smoothstep(0.,120.,s)*(1.-(.78 if freeride else .9)*smoothstep(640.,1370.,s))
 	# Diagonal breakover with an easier shoulder to one side.
 	if not freeride:
 		relief*=.44*(1.-smoothstep(45.,155.,absf(a)))
+	# Narrow wind lips alternate with cross-slope channels beyond the start.
+	var curl:=field(a/65.+course*5.,s/186.+13.)
+	var spine:=.5+.5*cos(.085*a+.007*s+1.35*curl+shift)
+	var ramp:=.5+.5*sin(.019*s-.022*a+2.2*curl+course)
+	relief+=smoothstep(190.,430.,s)*(.68 if freeride else .26*(1.-.7*smoothstep(220.,470.,absf(a))))*(spine*spine*(1.9+3.6*ramp)+1.55*curl-1.6*ramp)
 	var ledge:=s-410.-58.*course+32.*sin(.024*a+course)+65.*region
 	relief-=(4. if freeride else 3.4-2.9*smoothstep(45.,155.,absf(a)))*tanh(ledge/(20.+3.*sin(.035*a+course)))
 	var wide:=.45*a+110.*tanh(.005*a) if freeride else a
@@ -93,7 +102,7 @@ func h(a:float,s:float)->float:
 		var z0:=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a)+55.*region
 		var step0:=floorf(z0/490.)
 		var edge:=z0-490.*step0-245.
-		var edge_width:=37.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s)
+		var edge_width:=40.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s)
 		return relief+15.*region+8.*local-(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a)
 	var span:=384.-course*28.
 	var z:=s+46.+35.*sin(.006*a+.6*course)+62.*sin(.0035*s)+31.*sin(.005*s+.004*a)
@@ -242,7 +251,9 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	roll=clampf(roll+dt*roll_rate,-.42,.42)
 	v=maxf(0.,v+dt*(ax*cs-ay*sn+downhill-((.00070 if freeride else .0012)*1360./m+.00018)*v*v-.23))
 	u+=dt*(ay*cs+ax*sn+across*0.25-.075*u)
-	w+=dt*(lift-9.81)
+	# High-speed aerodynamic load limits long, uncontrollable flights.
+	var downforce:=.00064*(v*v+u*u)*smoothstep(.65,1.35,air)
+	w+=dt*(lift-9.81-downforce)
 	y+=w*dt
 	x+=dt*u
 	d+=dt*v
@@ -256,3 +267,36 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		roll_rate*=.42
 	clock+=dt
 	peak=maxf(peak,v)
+
+# A collision costs real race time. Restart in the clear strip between outcrops,
+# on the same lateral line so the player still has to make the turn.
+func drive(dt:float,gas:float,brake:float,turn:float,hand:bool):
+	if recovery>0.:
+		clock+=dt
+		recovery=maxf(0.,recovery-dt)
+		return
+	tick(dt,gas,brake,turn,hand)
+	if not rocks.touches(x,d):return
+	crashes+=1
+	clear_flow()
+	recovery=.55
+	var approach:=d
+	d=(rocks.row(d)-.5)*rocks.SPACING-18.
+	y=h(x,d)+.69
+	pitch=atan((h(x,d+1.)-h(x,d-1.))*.5)
+	road_bank=atan((h(x+.84,d)-h(x-.84,d))/1.68)
+	roll=road_bank
+	v=clampf((approach-d-45.)*.21,4.,14.)
+	w=tan(pitch)*v
+	u=0.
+	yaw=0.
+	spin=0.
+	steer=0.
+	slip=0.
+	pitch_rate=0.
+	roll_rate=0.
+	air=0.
+	landing=0.
+	drift=0.
+	rear_grip_factor=1.
+	travel.fill(0.)

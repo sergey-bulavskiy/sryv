@@ -354,8 +354,14 @@ for end in (-1,1):
         k = min(1,q/.639)
         a = max(0,(q-.639)/.511)*pi/2
         if end>0:
-            depth = spline(z,[(.20,.141),(.292,.236),(.365,.291),(.485,.319),
-                              (.628,.288),(.82,.279),(.951,.265),(h,.208)])[0]
+            depth = spline(z,[(.20,.141),(.292,.236),(.365,.291),(.485,.33),
+                              (.628,.305),(.71,.301),(.83,.292),(.969,.282),(h,.245)])[0]
+            # Form the grille pocket in the bumper itself. Keep the brow
+            # and chin proud of the slats, with a soft return at each end.
+            def ramp(t):
+                t = min(1,max(0,t))
+                return t*t*(3-2*t)
+            depth -= .031*ramp((z-.68)/.081)*ramp((1.011-z)/.067)*ramp((.62-q)/.117)
         else:
             depth = spline(z,[(.20,.112),(.312,.241),(.422,.294),(.535,.334),
                               (.617,.314),(.762,.269),(.963,.281),(1.17,.257),(h,.207)])[0]
@@ -374,7 +380,7 @@ for end in (-1,1):
         a = sum(p[0] for p in outline)/len(outline)
         b = sum(p[1] for p in outline)/len(outline)
         for (x,z),(q,t) in zip(outline,outline[1:]+outline[:1]):
-            grid(mat,max(2,int(abs(x-q)*36)),5,
+            grid(mat,max(2,int(abs(x-q)*36)),12 if end>0 and abs(a)<.01 else 5,
                  lambda u,v:nose(mix(a,mix(x,q,u),v),mix(b,mix(z,t,u),v),o))
         if rim:
             trace(rim,outline+[outline[0]],.008,o+.002)
@@ -415,22 +421,22 @@ for end in (-1,1):
     if end>0:
         grille = [(-.568,.944),(-.518,.975),(.518,.975),(.568,.944),(.504,.757),
                   (.444,.729),(-.444,.729),(-.504,.757)]
-        panel(K,grille,.012,T)
+        panel(K,grille,.006,T)
         for i in range(-13,14):
             x = i*.037
-            trace(T,[(x,.749),(x,.956)],.006,.019)
+            trace(T,[(x,.749),(x,.956)],.004,.01)
         for i in range(5):
             z = .756+i*.048
             a = .481+i*.016
-            trace(T,[(-a,z),(0,z-.009),(a,z)],.011,.024)
-            trace(M,[(-a,z+.007),(0,z-.002),(a,z+.007)],.003,.033)
-        trace(M,grille+[grille[0]],.007,.036)
-        trace(C,[(-.095,.886),(0,.835),(.095,.886)],.013,.052)
-        trace(M,[(-.061,.845),(0,.811),(.061,.845)],.006,.052)
-        panel(B,[(-.604,.385),(-.495,.621),(.495,.621),(.604,.385),(.54,.363),(-.54,.363)],.011,T)
+            trace(T,[(-a,z),(0,z-.009),(a,z)],.007,.014)
+            trace(M,[(-a,z+.007),(0,z-.002),(a,z+.007)],.0025,.02)
+        trace(M,grille+[grille[0]],.005,.014)
+        trace(C,[(-.095,.886),(0,.835),(.095,.886)],.011,.026)
+        trace(M,[(-.061,.845),(0,.811),(.061,.845)],.005,.024)
+        panel(B,[(-.604,.385),(-.495,.621),(.495,.621),(.604,.385),(.54,.363),(-.54,.363)],.008,T)
         for z in (.397,.448,.499,.55,.601):
             a=.57-.41*(z-.397)
-            trace(T,[(-a,z),(0,z-.008),(a,z)],.009,.019)
+            trace(T,[(-a,z),(0,z-.008),(a,z)],.006,.011)
         for s in (-1,1):
             def rim(m,path,o,border=None):
                 panel(m,[(s*x,z) for x,z in path],o,border)
@@ -568,7 +574,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-dest = Path("builds/models-0.12/Titan.blend").resolve()
+dest = Path("builds/models-0.13/Titan.blend").resolve()
 dest.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(dest))
 bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=os.path.abspath('assets/Titan.glb'), export_format='GLB')

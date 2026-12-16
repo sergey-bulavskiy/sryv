@@ -95,7 +95,38 @@ func test_rear_grip_recovery()->bool:
 			return false
 	return true
 
+func test_rocks()->bool:
+	var sim=preload("motion.gd")
+	for t in 3:
+		var a=sim.new(t,0,true,81196)
+		var same=sim.new(t,1,true,81196)
+		var timed=sim.new(t,0,false,81196)
+		var start:Vector4=a.rocks.at(0,1)
+		if not is_finite(a.rocks.warning(0.,100.,0.,48.)):return false
+		if not is_inf(a.rocks.warning(45.,100.,0.,32.)):return false
+		if start==timed.rocks.at(0,1):return false
+		for j in range(1,80):
+			for i in range(-5,5):
+				var r:Vector4=a.rocks.at(i,j)
+				var next:Vector4=a.rocks.at(i+1,j)
+				if r!=same.rocks.at(i,j) or not a.rocks.touches(r.x,r.y):return false
+				if next.x-next.z-(r.x+r.z)<12.:return false
+				if a.rocks.touches(r.x,(j-.5)*a.rocks.SPACING):return false
+		a.x=start.x
+		a.d=start.y-start.w-2.5
+		a.v=95.
+		a.y=a.h(a.x,a.d)+.69
+		a.flow=2
+		a.drive(1./120.,1.,0.,0.,false)
+		if a.crashes!=1 or a.flow!=0 or a.d>=start.y-start.w:return false
+	print("ROCKS PASS")
+	return true
+
 func _initialize():
+	if not test_rocks():
+		printerr("Outcrop layout or impact failed")
+		quit(1)
+		return
 	var sim=preload("motion.gd")
 	var one=sim.new(0,0,true,817)
 	var two=sim.new(0,0,true,752)

@@ -13,6 +13,8 @@ const Ridge=preload("ridge.gd")
 var a
 var car
 var world
+var crags
+var danger:Label
 var camera=Camera3D.new()
 var freeride:=true
 var map_id:=randi_range(1,999999)
@@ -114,6 +116,8 @@ func _ready():
 	settings.load("user://times.cfg")
 	fps=label(930,32,19)
 	fps.hide()
+	danger=label(555,38,23,Color("ff7429"))
+	danger.hide()
 	notice=label(490,90,20)
 	inspect_hint=label(507,658,17)
 	inspect_hint.text="ЛКМ   Вращать     •     Колесо   Масштаб     •     Пробел   Осмотр     •     F1   Авторы"
@@ -147,6 +151,8 @@ func setup():
 		world=Ridge.new()
 		add_child(world)
 		world.build(a)
+		crags=preload("crags.gd").new()
+		world.add_child(crags)
 		apply_quality()
 	if car:
 		car.queue_free()
@@ -162,8 +168,8 @@ func setup():
 	add_child(echo_car)
 	echo_car.build(c,true)
 	echo_car.hide()
-	record=settings.get_value(str("alpine07_",t,c),"time",0.)
-	best=settings.get_value(str("alpine07_",t,c),"path",[])
+	record=settings.get_value(str("alpine13_",t,c),"time",0.)
+	best=settings.get_value(str("alpine13_",t,c),"path",[])
 	path=[]
 	if state==0: show_preview()
 	car.reset_physics_interpolation()
@@ -203,6 +209,8 @@ func menu():
 	apply_render_scale()
 	var leaving_studio:bool=camera.environment==studio and state==1
 	world.visible=state!=0
+	danger.hide()
+	if state==1:crags.update_near(a)
 	fx.visible=state!=0
 	floor_mesh.visible=state==0
 	camera.environment=studio if state==0 else null
@@ -285,11 +293,25 @@ func _physics_process(dt):
 	var gas=held(KEY_W) or held(KEY_UP)
 	var brake=held(KEY_S) or held(KEY_DOWN)
 	var turn=int(held(KEY_D) or held(KEY_RIGHT))-int(held(KEY_A) or held(KEY_LEFT))
-	a.tick(dt,float(gas),float(brake),turn,held(KEY_SPACE))
+	var previous:int=a.crashes
+	a.drive(dt,float(gas),float(brake),turn,held(KEY_SPACE))
+	var hit:bool=previous!=a.crashes
+	if hit:
+		cy=a.y
+		fx.samples.clear()
+		fx.trail.clear_surfaces()
+	crags.update_near(a)
+	var warning:float=a.rocks.warning(a.x,a.d,a.u,a.v)
+	danger.visible=a.recovery>0. or is_finite(warning)
+	if a.recovery>0.:danger.text="УДАР   /   Объезжай скалу"
+	elif danger.visible:danger.text="СКАЛА   /   %d м"%ceili(warning)
 	car.update_pose(a,brake,dt)
 	var shade:=1.-smoothstep(.8,2.4,a.y-a.h(a.x,a.d))
 	world.snow.set_shader_parameter("contact_patch",Vector4(a.x,-a.d,a.yaw,shade))
 	cy=preload("res://chase.gd").follow(camera,a,view,freeride,cy,dt,car.transform)
+	if hit:
+		car.reset_physics_interpolation()
+		camera.reset_physics_interpolation()
 	world.skyline.position=Vector3(a.x,a.y-start_y,-a.d)
 	world.range_material.set_shader_parameter("travel_km",Vector2(a.x,a.d)*.001)
 	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
@@ -315,8 +337,8 @@ func _physics_process(dt):
 		state=3
 		if not record or a.clock<record:
 			record=a.clock
-			settings.set_value(str("alpine07_",t,c),"time",record)
-			settings.set_value(str("alpine07_",t,c),"path",path)
+			settings.set_value(str("alpine13_",t,c),"time",record)
+			settings.set_value(str("alpine13_",t,c),"path",path)
 			settings.save("user://times.cfg")
 		menu()
 func apply_render_scale():

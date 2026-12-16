@@ -182,17 +182,26 @@ def crown(y,u):
     z=h+(b-h)*(.76*u*u+.24*u**8)
     return x,plan(v,x),z
 
+# Use the same slope on both sides of the forward deck rail.
+def deck_slope(y):
+    _,a,b,c,d,k,l,w=section(y)
+    return 2*(l-b)/(k-a)
+
 def window(y,u):
     h,a,b,c,d,*_=section(y)
     cabin=eased((y+1.48)/.54)*(1-eased((y-.54)/.25))
     x=a+(c-a)*u+.011*cabin*sin(pi*u)
     z=b+(d-b)*u+.006*sin(pi*u)
-    return x,plan(y,x),z
+    f=eased((y-.688)/.32)
+    rail=b+(d-b)*eased(u)+(c-a)*u*(1-u)*((1-u)*3.44*(b-h)/a-u*deck_slope(y))
+    return x,plan(y,x),z+f*(rail-z)
 
 def deck(y,u):
     _,a,b,c,d,k,l,w=section(y)
     x=c+(k-c)*u
-    return x,plan(y,x),d+(l-d)*u*(2-u)
+    tangent=2*(l-d)
+    tangent+=eased((y-.688)/.32)*((k-c)*deck_slope(y)-tangent)
+    return x,plan(y,x),d+(l-d)*eased(u)+tangent*u*(1-u)**2
 
 def shoulder(y,u):
     *_,k,l,w=section(y)
@@ -486,7 +495,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 root=Path(__file__).resolve().parents[1]
-folder=root/'builds/models-0.12'
+folder=root/'builds/models-0.13'
 folder.mkdir(exist_ok=True,parents=True)
 if '--clay' in sys.argv:
     scene=bpy.context.scene

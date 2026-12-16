@@ -39,11 +39,15 @@ float height_at(float a,float s){
 	}
 	float reach=.5+.5*sin(.013*s+.008*a+course+1.1*bend+shift);
 	float ribs_height=ribs*ribs*(5.+8.*reach);
-	float relief=ribs_height*smoothstep(0.,120.,s)*(1.-.9*smoothstep(640.,1370.,s));
+	float relief=ribs_height*smoothstep(0.,120.,s)*(1.-(freeride ? .78 : .9)*smoothstep(640.,1370.,s));
 	// Diagonal breakover with an easier shoulder to one side.
 	if(!freeride){
 		relief*=.44*(1.-smoothstep(45.,155.,abs(a)));
 	}
+	float curl=field(a/65.+course*5.,s/186.+13.);
+	float spine=.5+.5*cos(.085*a+.007*s+1.35*curl+shift);
+	float ramp=.5+.5*sin(.019*s-.022*a+2.2*curl+course);
+	relief+=smoothstep(190.,430.,s)*(freeride ? .68 : .26*(1.-.7*smoothstep(220.,470.,abs(a))))*(spine*spine*(1.9+3.6*ramp)+1.55*curl-1.6*ramp);
 	float ledge=s-410.-58.*course+32.*sin(.024*a+course)+65.*region;
 	relief-=(freeride ? 4. : 3.4-2.9*smoothstep(45.,155.,abs(a)))*tanh(ledge/(20.+3.*sin(.035*a+course)));
 	float wide=freeride ? .45*a+110.*tanh(.005*a) : a;
@@ -59,7 +63,7 @@ float height_at(float a,float s){
 	float z0=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a)+55.*region;
 	float step0=floor(z0/490.);
 	float edge=z0-490.*step0-245.;
-	float edge_width=37.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s);
+	float edge_width=40.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s);
 	return relief+15.*region+8.*local-(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a);
  }
 	float span=384.-course*28.;
