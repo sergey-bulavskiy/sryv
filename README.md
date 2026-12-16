@@ -17,6 +17,8 @@
 
 ## Сборка
 
+Чтобы скачать последний выпуск без установки движка, выполните в PowerShell из корня проекта с установленным GitHub CLI команду `.\tools\sync-release.ps1`. Она проверит SHA-256 архива и EXE, сохранит версию в отдельной папке и обновит `builds\latest\Sryv.exe`. При повторном запуске для той же версии архив используется повторно.
+
 Готовый [Sryv.exe](https://github.com/sergey-bulavskiy/sryv/releases/latest/download/Sryv.exe) и [архивы версий](https://github.com/sergey-bulavskiy/sryv/releases) публикуются после автоматической проверки Windows x64. Для локальной сборки без публикации установите Godot 4.8 Standard с шаблонами экспорта и выполните в PowerShell, указав свой путь к движку.
 
     .\tools\build.ps1 -Version 0.5 -Godot 'C:\Godot\Godot_v4.8-stable_win64_console.exe'
