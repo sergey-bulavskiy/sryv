@@ -60,6 +60,7 @@ try {
     Invoke-CheckedGodot $root '--headless --editor --quit'
     Invoke-CheckedGodot $root '--headless -s test.gd'
     Invoke-CheckedGodot $root '--headless -s flow_test.gd' '(?m)^FLOW PASS'
+    Invoke-CheckedGodot $root '--headless -s camera_test.gd' '(?m)^CAMERA PASS'
 
     Get-ChildItem -LiteralPath $root -Force | Where-Object {
         $_.Name -notlike '.*' -and $_.Name -notin 'builds','tools' -and $_.Extension -ne '.bundle'
@@ -76,6 +77,7 @@ try {
     if ($TestsOnly) { return }
 
     Invoke-CheckedGodot $root ('--headless --export-release Windows "' + $stage + '\Sryv.exe"')
+    Copy-Item -LiteralPath "$root\assets\CC-BY-4.0.txt" -Destination $stage
     foreach ($name in 'handling.cfg','README.md','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt') {
         Copy-Item -LiteralPath "$root\$name" -Destination $stage
     }

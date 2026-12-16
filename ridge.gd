@@ -8,6 +8,7 @@ func vertex(p,c):
 var snow:ShaderMaterial
 var skyline:MeshInstance3D
 var range_material:=ShaderMaterial.new()
+var env:=Environment.new()
 func finish():
 	st.generate_normals()
 	var obj=MeshInstance3D.new()
@@ -21,34 +22,39 @@ func build(sim):
 	a=sim
 	rng.seed=1234+a.course
 	var sky=Sky.new()
-	var sk=ProceduralSkyMaterial.new()
-	sk.sky_top_color=Color(["493999","12649b","0a1238"][a.course])
-	sk.sky_horizon_color=Color(["ffb892","ffe6d4","de89ae"][a.course])
-	sk.ground_horizon_color=sk.sky_horizon_color
-	sk.ground_bottom_color=sk.sky_horizon_color
-	sk.sky_curve=.3
-	sk.sun_angle_max=9.
+	var sk=ShaderMaterial.new()
+	sk.shader=preload("alpine_sky.gdshader")
+	sk.set_shader_parameter("panorama",preload("res://assets/snowy_field_2k.hdr"))
+	sk.set_shader_parameter("horizon",Color(["ffca9e","d6e5f6","ec9384"][a.course]))
+	sk.set_shader_parameter("tint",Color(["fff5f0","ffffff","9ba9d5"][a.course]))
+	sky.radiance_size=Sky.RADIANCE_SIZE_512
 	sky.sky_material=sk
-	var env=Environment.new()
+	env.sky_rotation=Vector3(0.,1.24,0.)
 	env.background_mode=Environment.BG_SKY
 	env.sky=sky
-	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color(["acb9ed","b3d6ff","7583c3"][a.course])
-	env.ambient_light_energy=.46
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color=Color(["a3b8df","cbe0ff","798cc2"][a.course])
+	env.ambient_light_sky_contribution=.73
+	env.ambient_light_energy=.7
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled=true
-	env.fog_light_color=sk.sky_horizon_color
-	env.fog_density=.00046
+	env.fog_light_color=Color(["d3c7c5","c9dcee","a097b8"][a.course])
+	env.fog_density=.00029
 	env.fog_sky_affect=.1
-	env.fog_light_energy=.67
-	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
+	env.fog_light_energy=.52
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.ssao_radius=.72
+	env.ssao_intensity=2.2
+	env.ssao_power=1.6
 	var world=WorldEnvironment.new()
 	world.environment=env
 	add_child(world)
 	var sun=DirectionalLight3D.new()
 	# Keep side lighting across the banks while reaching into downhill dips.
 	sun.rotation_degrees=Vector3(-25,-68,0)
-	sun.light_color=Color(["ffd2ac","fff0e2","ffb4cc"][a.course])
-	sun.light_energy=1.05
+	sun.light_color=Color(["ffdfbb","fff4df","ffafaa"][a.course])
+	sun.light_energy=1.35
+	sun.light_angular_distance=.55
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=88
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

@@ -10,6 +10,20 @@ func run():
 	root.add_child(node)
 	await process_frame
 	node.set_physics_process(false)
+	assert(node.car.hubs.size()==4 and node.car.brake_light!=null)
+	assert(node.car.hubs[0].position.x<0. and node.car.hubs[0].position.z<0.)
+	assert(node.car.hubs[3].position.x>0. and node.car.hubs[3].position.z>0.)
+	var before:Basis=node.car.wheels[0].basis
+	node.a.v=20.
+	node.a.steer=.7
+	node.car.update_pose(node.a,true,1./120.)
+	assert(not node.car.wheels[0].basis.is_equal_approx(before))
+	assert(node.car.hubs[0].rotation.y<0. and is_zero_approx(node.car.hubs[2].rotation.y))
+	assert(node.car.brake_light.emission_energy_multiplier>5.)
+	key(node,KEY_F1)
+	assert(node.credits.visible)
+	key(node,KEY_F1)
+	assert(not node.credits.visible)
 	var old_map:int=node.a.map_id
 	key(node,KEY_N)
 	assert(node.a.map_id!=old_map and node.world.snow.get_shader_parameter("map_id")==node.a.map_id)

@@ -1,6 +1,10 @@
 extends Node3D
 const Sim=preload("motion.gd")
 const Car=preload("car.gd")
+const GT=preload("gt.gd")
+var orbit:=-2.32
+var elevation:=.205
+var zoom:=1.
 const Ridge=preload("ridge.gd")
 var a
 var car
@@ -19,6 +23,8 @@ var hud=CanvasLayer.new()
 var title
 var info
 var hint
+var inspect_hint:Label
+var credits:Label
 var stats
 var speed
 var bar
@@ -75,6 +81,11 @@ func _ready():
 	fps=label(930,32,19)
 	fps.hide()
 	notice=label(490,90,20)
+	inspect_hint=label(507,658,17)
+	inspect_hint.text="ЛКМ   Вращать      •      Колесо   Масштаб      •      F1   Авторы"
+	credits=label(507,35,16)
+	credits.text="Car Concept — Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH\nCC BY 4.0   creativecommons.org/licenses/by/4.0/\ngithub.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept\nАдаптация кузова, материалов, логотипов и колёс для «Срыв»\nSnowy Field — Andreas Mischok, Poly Haven, CC0"
+	credits.hide()
 	flow_label=label(42,95,24,Color("98ffdf"))
 	flow_meter.position=Vector2(42,134)
 	flow_meter.color=Color("69ffd2")
@@ -104,11 +115,11 @@ func setup():
 	world.skyline.position=Vector3.ZERO
 	world.range_material.set_shader_parameter("travel_km",Vector2.ZERO)
 	world.snow.set_shader_parameter("contact_patch",Vector4(0.,0.,0.,1.))
-	car=Car.new()
+	car=GT.new() if c==0 else Car.new()
 	add_child(car)
 	car.build(c,a.BASE[c])
 	car.update_pose(a,false,0.)
-	echo_car=Car.new()
+	echo_car=GT.new() if c==0 else Car.new()
 	add_child(echo_car)
 	echo_car.build(c,a.BASE[c],true)
 	echo_car.hide()
@@ -121,14 +132,16 @@ func setup():
 func show_preview():
 	# The camera is uphill of the start and can be on a higher lateral bank.
 	var up:Vector3=car.basis.y
-	camera.position=car.position+car.basis*Vector3(-9.8,1.56,7.2)
+	camera.position=car.position+car.basis*Vector3(sin(orbit),elevation,cos(orbit))*11.25*zoom
 	var ground:float=a.h(camera.position.x,-camera.position.z)
-	camera.position.y=maxf(camera.position.y,ground+1.55)
+	camera.position.y=maxf(camera.position.y,ground+.85)
 	camera.look_at(car.position+up*.1,up)
 	camera.fov=26.
 	camera.rotate_object_local(Vector3.UP,deg_to_rad(8.35))
 	camera.reset_physics_interpolation()
 func menu():
+	inspect_hint.visible=state==0
+	credits.hide()
 	flow_label.hide()
 	flow_meter.hide()
 	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
@@ -149,8 +162,17 @@ func reload_handling(startup:=false):
 	notice.show()
 
 func _input(e):
+	if state==0 and e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		orbit-=e.relative.x*.008
+		elevation=clampf(elevation+e.relative.y*.004,.045,.8)
+		show_preview()
+	if state==0 and e is InputEventMouseButton and e.pressed:
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			zoom=clampf(zoom+(-.08 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .08),.53,1.35)
+			show_preview()
 	if not e is InputEventKey or not e.pressed or e.echo:return
 	var k=e.physical_keycode
+	if k==KEY_F1 and state==0:credits.visible=not credits.visible
 	if k==KEY_F5:reload_handling()
 	if k==KEY_N and freeride and state==0:
 		map_id=1+(map_id-1+randi_range(1,999998))%999999
@@ -190,23 +212,9 @@ func _physics_process(dt):
 	car.update_pose(a,brake,dt)
 	var shade:=1.-smoothstep(.8,2.4,a.y-a.h(a.x,a.d))
 	world.snow.set_shader_parameter("contact_patch",Vector4(a.x,-a.d,a.yaw,shade))
-	cy=lerpf(cy,a.y+a.w*.075,dt*12.)
-	var dist=[8.,13.,4.5][view]
-	var pull=clampf(a.v/65.,0.,1.) if freeride and view!=2 else 0.
-	dist+=pull*3.25
-	# Follow the travel direction without looking away from the car at high lateral speed.
-	var heading:=atan2(a.u,maxf(a.v,10.))
-	var behind:float=a.x-dist*sin(heading)*.8
-	var height=world_height(behind,a.d-dist)
-	var above=maxf(cy+[3.5,6.4,2.1][view],height+[2.75,4.6,1.5][view])
-	above+=pull*1.98
-	camera.position=Vector3(behind,above,-a.d+dist)
-	var ahead:float=a.x+18.*sin(heading)
-	var target=world_height(ahead,a.d+18)+1.85
-	camera.look_at(Vector3(ahead,lerpf(target,a.y-2.6,.32),-a.d-18))
+	cy=preload("res://chase.gd").follow(camera,a,view,freeride,cy,dt,car.transform)
 	world.skyline.position=Vector3(a.x,a.y-start_y,-a.d)
 	world.range_material.set_shader_parameter("travel_km",Vector2(a.x,a.d)*.001)
-	camera.fov=55.+minf(a.v,100.)*.155
 	stats.text="%s     /     %.2f с      •      %d м"%( [TRACK[t],a.clock,maxi(0,Sim.LENGTH[t]-a.d)] )
 	speed.text="%03d км/ч"%(a.v*3.6)
 	flow_label.visible=a.flow>0
@@ -236,7 +244,10 @@ func _physics_process(dt):
 		menu()
 func apply_quality():
 	var vp=get_viewport()
-	vp.msaa_3d=Viewport.MSAA_DISABLED if economy else Viewport.MSAA_2X
+	world.env.ssao_enabled=not economy and RenderingServer.get_current_rendering_method()=="forward_plus"
+	vp.msaa_3d=Viewport.MSAA_DISABLED if economy else Viewport.MSAA_4X
+	if RenderingServer.get_current_rendering_method()=="forward_plus":
+		vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED if economy else Viewport.SCREEN_SPACE_AA_FXAA
 	vp.scaling_3d_scale=.78 if economy else 1.
 	for node in world.get_children():
 		if node is DirectionalLight3D:
