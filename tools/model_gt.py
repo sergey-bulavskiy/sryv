@@ -314,19 +314,36 @@ for s in (-1,1):
     oval(A,(s*.923,.547,.916),(.097,.009,.031),20,8,.69)
     # Deep rear inset between the arches, split LED blades and diffuser.
     def rear_face(t,z,d):
-        return fascia(-1,s*t,z+.035*t**3+.018*(1-t*t)+(.62-z)*(.46*ease((t-.81)/.16)+.34*ease((.49-t)/.16)) if z>.46 else z+.041*t**3,d)
-    for material,a,b,d,lo,hi in [(B,.489,.722,.009,0,.976),(K,.505,.696,.013,0,.935),
-                                  (D,.574,.683,.017,.312,.927),(R,.645,.669,.02,.347,.917),
-                                  (R,.596,.608,.021,.488,.893),(C,.123,.349,.013,0,.959)]:
-        surface(material,[[rear_face(t,z,d) for t in span(lo,hi,32)]
+        # Sweep the lamp tips up and return them round the rear haunch.
+        if z>.46:
+            h=.607+.064*t*t
+            size=.56+.44*ease((t-.23)/.25)-.51*ease((t-.67)/.33)
+            return fascia(-1,s*t,h+(z-.607)*size,d)
+        return fascia(-1,s*t,z+.076*t**3,d)
+    for material,a,b,d,lo,hi in [(B,.492,.718,.009,0,.99),(K,.509,.7,.013,0,.975),
+                                  (C,.123,.349,.013,0,.959)]:
+        surface(material,[[rear_face(t,z,d) for t in span(lo,hi,48)]
                           for z in span(a,b,8)],(0,-1,0))
+    def blade(u,v,d):
+        t=.254+.71*u
+        h=.606+.039*u
+        height=.007+.069*sin(pi*u)**.65
+        return rear_face(t,h+height*v,d)
+    for material,d,lo,hi in [(D,.018,-1,1),(R,.022,.46,.86),(R,.022,-.81,-.58)]:
+        surface(material,[[blade(u,v,d) for u in span(0,1,44)]
+                          for v in span(lo,hi,5)],(0,-1,0))
+    for j in range(3):
+        u=.56+.105*j
+        surface(R,[[blade(u+.074*v+du,v,.023) for du in (0,.044)]
+                   for v in span(-.42,.27,5)],(0,-1,0))
     for j in range(5):
-        tube(C,[rear_face(t,.524+j*.026,.017) for t in span(.003,.302,10)],.006)
+        tube(C,[rear_face(t,.524+j*.026,.017) for t in span(.003,.242,10)],.006)
+    tube(C,[rear_face(t,.35,.017) for t in span(0,.957,48)],.009)
     for t in (.129,.301,.538):
         x,y,z=rear_face(t,.18,.012)
         surface(C,[[(x+dx,y+dy,h) for dy,h in [(0,.106),(.012,.267),(.22,.193),(.367,.105)]]
                    for dx in (-.007,.007)],(0,-1,0),False,True)
-    p=Vector(rear_face(.793,.272,.017))
+    p=Vector(rear_face(.793,.246,.024))
     oval(K,p,(.091,.02,.068),28,10,.75)
     tube(A,[p+Vector((.09*cos(a),-.015,.068*sin(a))) for a in span(0,2*pi,32)],.008)
     # Recess between the two exhaust outlets.
@@ -351,6 +368,9 @@ for obj in bpy.context.scene.objects:
         x,y,z=v.co
         a=ease((abs(y)-1.77)/.415)
         if y<0:
+            # Roll the outer corners forward and form a lip above the lamps.
+            corner=max(0,(abs(x)-.53)/.36)
+            v.co.y+=a*(.108*corner**2-.019*ease((z-.699)/.078)*ease((.866-z)/.067))
             v.co.y+=a*(.129*ease((.517-z)/.41)+.034*ease((z-.721)/.101))
         else:
             v.co.y-=a*(.043*ease((.377-z)/.148)-.015*ease((.207-z)/.102))
@@ -397,7 +417,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-folder=Path(__file__).resolve().parents[1]/'builds/models-0.13'
+folder=Path(__file__).resolve().parents[1]/'builds/models-0.14'
 folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder/'Iskra.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'assets/Iskra.glb'),

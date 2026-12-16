@@ -65,6 +65,11 @@ func build(sim):
 	snow.set_shader_parameter("freeride",a.freeride)
 	snow.set_shader_parameter("map_id",a.map_id)
 	snow.set_shader_parameter("goal",float(a.LENGTH[a.course]))
+	snow.set_shader_parameter("goal_x",a.goal_x())
+	if not a.freeride:
+		var gate=preload("finish.gd").new()
+		add_child(gate)
+		gate.build(a)
 	# Two-metre grid under the car. Increase spacing smoothly toward the horizon.
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

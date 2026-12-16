@@ -34,17 +34,18 @@ var last_jump:=0.
 var flow:=0
 var flow_time:=0.
 var flow_bonus:=0.
+var flow_speed:=0.
+const FLOW_WINDOW:=10.
 
 var freeride:=false
 var map_id:=0
-var rocks
-var crashes:=0
+var finished:=false
+var misses:=0
 var recovery:=0.
 func _init(t=0,c=0,open=false,number:=0):
 	freeride=open
 	map_id=number if open else 0
 	course=t
-	rocks=preload("rock_field.gd").new(map_id+1000003*t,0. if open else float(LENGTH[t]))
 	model=c
 	y=h(0.,0.)+.69
 	pitch=atan((h(0.,1.)-h(0.,-1.))*.5)
@@ -64,58 +65,42 @@ func field(px:float,pz:float)->float:
 	return lerpf(lerpf(sample_cell(i,j),sample_cell(i+1,j),tx),
 		lerpf(sample_cell(i,j+1),sample_cell(i+1,j+1),tx),tz)
 
-# Broad diagonal ridges, bowls and rounded lips. Shared with snow.gdshader.
 func h(a:float,s:float)->float:
-	var region:=field(a/360.+3.7,s/875.-.2) if freeride else 0.
-	var local:=field(a/143.+.56,s/425.+.31) if freeride else 0.
-	var shift:=region*1.35+local*.45
-	# A split ridge, a winding trough and alternating diagonal banks.
-	var bend:=sin(.009*s+.7*sin(.004*s)+course+shift)
-	var ribs:=.5+.5*cos(.052*a-.85*bend)
-	if course==1 or (course==0 and not freeride):
-		ribs=.5-.5*cos(.046*a-1.6*bend)
-	elif course==2:
-		ribs=.5+.5*cos(.041*a+.006*s+.75*bend)
-	var reach:=.5+.5*sin(.013*s+.008*a+course+1.1*bend+shift)
-	var ribs_height:=ribs*ribs*(5.+8.*reach)
-	var relief:=ribs_height*smoothstep(0.,120.,s)*(1.-(.78 if freeride else .9)*smoothstep(640.,1370.,s))
-	# Diagonal breakover with an easier shoulder to one side.
-	if not freeride:
-		relief*=.44*(1.-smoothstep(45.,155.,absf(a)))
-	# Narrow wind lips alternate with cross-slope channels beyond the start.
-	var curl:=field(a/65.+course*5.,s/186.+13.)
-	var spine:=.5+.5*cos(.085*a+.007*s+1.35*curl+shift)
-	var ramp:=.5+.5*sin(.019*s-.022*a+2.2*curl+course)
-	relief+=smoothstep(190.,430.,s)*(.68 if freeride else .26*(1.-.7*smoothstep(220.,470.,absf(a))))*(spine*spine*(1.9+3.6*ramp)+1.55*curl-1.6*ramp)
-	var ledge:=s-410.-58.*course+32.*sin(.024*a+course)+65.*region
-	relief-=(4. if freeride else 3.4-2.9*smoothstep(45.,155.,absf(a)))*tanh(ledge/(20.+3.*sin(.035*a+course)))
-	var wide:=.45*a+110.*tanh(.005*a) if freeride else a
-	var crest:=.027*wide+1.1*sin(.005*s+course)
-	var shoulder:=.5-.5*cos(crest)
-	var summit:=.5+.5*sin(.008*s+.009*a+course+.71*sin(.003*s))
-	var spur:=smoothstep(45.,115.,absf(a))*pow(shoulder,3.)*summit*summit*26.
-	if freeride:
-		var outer:=smoothstep(220.,650.,absf(a))
-		var phase:=.0125*wide+.0018*s+course+.76*sin(.003*s)*(1.-.85*outer)+region*.37
-		var bank:=pow(.5+.5*cos(phase),3.)*(42.+10.*cos(.0055*s+course)-19.*outer)
-		var rolloff:=9.5*sin(.008*s+.006*a+course)+2.2*sin(.016*s-.011*a)
-		var z0:=s+110.+56.*sin(.009*wide+course)+105.*sin(.0024*s+course)+48.*sin(.0037*s-.004*a)+55.*region
-		var step0:=floorf(z0/490.)
-		var edge:=z0-490.*step0-245.
-		var edge_width:=40.+6.*cos(.0024*s+course)+5.*cos(.0037*s-.004*a)+5.*sin(.004*a+.005*s)
-		return relief+15.*region+8.*local-(.308+.025*course)*s+bank+rolloff+spur*(1.-.72*outer)-5.*step0-2.5*(1.+tanh(edge/edge_width))+.11*sin(.043*s+.037*a)
-	var span:=384.-course*28.
-	var z:=s+46.+35.*sin(.006*a+.6*course)+62.*sin(.0035*s)+31.*sin(.005*s+.004*a)
-	var k:=floorf(z/span)
-	var r:=z-span*(k+.5)
-	var lip:=(1.68+.12*course)*(1.+.15*sin(.031*a+.011*s))
-	var swell:=5.4*sin(.011*s+course+.008*a)+1.45*sin(.019*s-.014*a)
-	var bowl:=9.*cos(.012*a+.003*s+course)*sin(.007*s)
-	var ridge:=pow(.5+.5*cos(.011*a-.0025*s+.5*course),2.)*25.*(.57-.43*cos(.006*s))
-	var lip_width:=18.+4.*cos(.0035*s)+3.*cos(.005*s+.004*a)+3.*sin(.007*s)
-	return relief-(.228+.033*course)*s+swell+bowl+ridge+.58*spur*(1.-smoothstep(165.,315.,absf(a)))-3.5*k-1.75*(1.+tanh(r/lip_width))+(lip-1.75)*exp(-r*r/1500.)+.12*sin(.044*s+.043*a)
+	# Broad meandering snow valleys, with asymmetric windswept sides.
+	var region:=field(a/330.+3.7,s/660.+course*4.1)
+	var local:=field(a/165.+course*2.,s/290.+.31)
+	var phase:=course*2.15+region*1.6
+	var sweep:=37.*sin(s*.0047+phase)+13.*sin(s*.01-course+local)
+	var crosshill:=a+sweep+24.*local
+	var side:=.5-.5*cos(.021*crosshill)
+	var ridge:=side*side*(40.+16.*sin(.005*s+.005*a+phase)+12.*local)
+	# A second set of shorter diagonal spurs divides the valley into lines.
+	var finger:=.5+.5*cos(.045*a+.009*s+phase+1.9*local)
+	var saddle:=.5+.5*sin(.011*s-.013*a+1.6*region+course)
+	var spur:=finger*finger*(3.+13.*saddle*saddle)
+	var bowl:=4.*sin(.011*s+.009*a+phase)+1.9*sin(.018*s-.016*a+local)
+	var cut:=.5+.5*cos(.073*a-.011*s+1.6*sin(s*.012+course)+2.4*local)
+	var flank:=.5+.5*sin(.017*s+.019*a+phase)
+	var knife:=cut*cut*cut*(2.+14.*flank*flank)
+	var shape:=ridge+knife+spur+bowl+7.*region+3.*local
+	# Snow shelves with lips of different depths and an extended landing slope.
+	var edge:=s+24.*sin(.018*a+.008*s+phase)+31.*sin(.005*s+course)+22.*local
+	var span:=174.-course*9.
+	var tier:=floorf(edge/span)
+	var dist:=edge-span*(tier+.5)
+	var width:=13.+2.4*sin(.021*a+.011*s+phase)
+	var drop:=3.6*tier+1.8*(1.+tanh(dist/width))
+	var lip:=(.62+.52*sin(.033*a+.013*s+local))*exp(-dist*dist/470.)
+	var fade:=smoothstep(0.,230.,s)
+	var runout:=1. if freeride else 1.-smoothstep(float(LENGTH[course])-360.,float(LENGTH[course])-40.,s)
+	var base:=-(.293+.021*course)*s-3.6*s/span
+	return base+runout*(fade*shape+lip-drop+3.6*s/span)+.09*sin(.044*s+.043*a)
 
 func clear_flow():
+	flow_speed=0.
+	end_combo()
+
+func end_combo():
 	flow=0
 	flow_time=0.
 	flow_bonus=0.
@@ -127,17 +112,21 @@ func touchdown(sx:float,sd:float,cs:float,sn:float):
 	var impact:=(grade*speed-w)/sqrt(1.+sx*sx+sd*sd)
 	var tilt:=pitch-atan(sd*cs+sx*sn)
 	var bank:=roll-atan(sx*cs-sd*sn)
-	if air<.20 or speed<12. or grade>-.12 or impact<0. or impact>7. or impact>speed*.16 \
-			or tilt*tilt+bank*bank>.20*.20 or absf(slip)>.22:
+	if impact>8.5 or impact>speed*.22:
 		clear_flow()
 		return
+	if air<.15 or speed<12. or grade>-.06 or impact<0. \
+			or tilt*tilt+bank*bank>.26*.26 or absf(slip)>.27:
+		end_combo()
+		return
 	flow=mini(3,flow+1)
-	flow_time=6.
+	flow_time=FLOW_WINDOW
 	# Add speed along the slope without increasing normal impact or steering the car.
-	flow_bonus=clampf(100.-speed,0.,.9+.35*flow)
+	flow_bonus=clampf(120.-speed,0.,1.25+.75*flow)
 	u+=u/speed*flow_bonus
 	v+=v/speed*flow_bonus
 	w+=grade*flow_bonus
+	if flow_bonus>0.:flow_speed=v
 
 func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	var m:float=MASS[model]
@@ -175,23 +164,25 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		downhill-=sd*force
 		across-=sx*force
 	landing=move_toward(landing,0.,dt*3.)
-	steer=lerpf(steer,turn,1.-exp(-dt*tuning.response))
+	steer=lerpf(steer,turn,1.-exp(-dt*1.08*tuning.response))
 	var lateral:=u*cs-v*sn
 	var forward:=maxf(0.,v*cs+u*sn)
 	slip=atan2(lateral,maxf(forward,6.))
 	var gain:=lerpf(.54,1.,smoothstep(4.,14.,forward))
-	var angle:float=steer*(.04+.42/(1.+forward*forward*.006))*(1. if hand else tuning.steering*gain)
+	var angle:float=steer*(.04+.42/(1.+forward*forward*.006))*(1. if hand else 1.085*tuning.steering*gain)
 	var ax:=0.
 	var ay:=0.
 	if flow>0:
 		flow_time-=dt
-		if flow_time<=0.:clear_flow()
+		if flow_time<=0.:end_combo()
 	if lift>.05:
 		road_bank=atan(bank_slope)
+		if brake>0. or hand:clear_flow()
 		if air>.14:
 			last_jump=air
 			landing=minf(1.,air)
-			touchdown(-across/lift,-downhill/lift,cs,sn)
+			if brake<=0. and not hand:
+				touchdown(-across/lift,-downhill/lift,cs,sn)
 		air=0.
 		var mu:float=[.63,.56,.52][course]*(.97+.03*cos(.037*d+.23*x))
 		grip=mu
@@ -249,11 +240,18 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 		roll_rate+=dt*((tz+transfer)/.91+anti_roll-.58*roll_rate)
 	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
 	roll=clampf(roll+dt*roll_rate,-.42,.42)
-	v=maxf(0.,v+dt*(ax*cs-ay*sn+downhill-((.00070 if freeride else .0012)*1360./m+.00018)*v*v-.23))
+	var drag:=((.00070 if freeride else .0012)*1360./m+.00018)*v*v+.23
+	var driven:=v+dt*(ax*cs-ay*sn+downhill)
+	# Only cancel drag. Never undo a loss from the terrain or tyres.
+	v=maxf(0.,maxf(driven-dt*drag,minf(driven,flow_speed)))
+	flow_speed=minf(flow_speed,v)
 	u+=dt*(ay*cs+ax*sn+across*0.25-.075*u)
 	# High-speed aerodynamic load limits long, uncontrollable flights.
-	var downforce:=.00064*(v*v+u*u)*smoothstep(.65,1.35,air)
-	w+=dt*(lift-9.81-downforce)
+	var downforce:=(.0012*(v*v+u*u)+.62*maxf(0.,w+v*.28))*smoothstep(.48,1.05,air)
+	# Steep banks can launch the car almost vertically. Damp that component
+	# progressively, leaving the short hops used for flow untouched.
+	var settle:=smoothstep(.65,1.65,air)*(24.+2.15*maxf(0.,w+.35*v))
+	w+=dt*(lift-9.81-downforce-settle)
 	y+=w*dt
 	x+=dt*u
 	d+=dt*v
@@ -268,25 +266,33 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool):
 	clock+=dt
 	peak=maxf(peak,v)
 
-# A collision costs real race time. Restart in the clear strip between outcrops,
-# on the same lateral line so the player still has to make the turn.
+func goal_x()->float:
+	return [-94.,132.,-168.][course]
+
 func drive(dt:float,gas:float,brake:float,turn:float,hand:bool):
+	if finished:return
 	if recovery>0.:
 		clock+=dt
 		recovery=maxf(0.,recovery-dt)
 		return
+	var before:=Vector2(x,d)
 	tick(dt,gas,brake,turn,hand)
-	if not rocks.touches(x,d):return
-	crashes+=1
+	if freeride or d<LENGTH[course]:return
+	var crossing:=lerpf(before.x,x,clampf((LENGTH[course]-before.y)/maxf(.00001,d-before.y),0.,1.))
+	if absf(crossing-goal_x())<=18.:
+		finished=true
+		return
+	# No reverse gear on a downhill run. Offer another approach and keep the clock.
+	misses+=1
 	clear_flow()
-	recovery=.55
-	var approach:=d
-	d=(rocks.row(d)-.5)*rocks.SPACING-18.
+	recovery=.85
+	d=LENGTH[course]-330.
+	x=goal_x()+clampf(x-goal_x(),-70.,70.)
 	y=h(x,d)+.69
 	pitch=atan((h(x,d+1.)-h(x,d-1.))*.5)
 	road_bank=atan((h(x+.84,d)-h(x-.84,d))/1.68)
 	roll=road_bank
-	v=clampf((approach-d-45.)*.21,4.,14.)
+	v=22.
 	w=tan(pitch)*v
 	u=0.
 	yaw=0.

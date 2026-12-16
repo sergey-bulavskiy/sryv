@@ -21,18 +21,9 @@ func check_proportions(car,kind:int):
 	var track:float=car.hubs[1].position.x-car.hubs[0].position.x
 	assert(absf(track-[1.679,1.702,1.538][kind])<.002)
 
-# Follow the nearest opening at a controlled speed, steering through normal inputs.
-func pilot(a,target:float)->float:
-	var j:int=a.rocks.row(a.d)
-	if a.d>j*a.rocks.SPACING+50.:j+=1
-	var i:int=a.rocks.column(target)
-	for k in range(i-1,i+2):
-		var rock:Vector4=a.rocks.at(k,j)
-		if rock.z>0. and absf(rock.x-target)<rock.z+8.:
-			target=rock.x+(-1. if target<rock.x else 1.)*(rock.z+8.)
-	var steer:=clampf((target-a.x-1.28*a.u)*.14,-1.,1.)
-	a.drive(1./120.,float(a.v<32.),float(a.v>35.),steer,false)
-	return target
+func steer_to_gate(a)->float:
+	var target:float=a.goal_x()*smoothstep(80.,a.LENGTH[a.course]-300.,a.d+90.)
+	return clampf((target-a.x-1.42*a.u)*.12,-1.,1.)
 
 func run():
 	var node=load("res://main.tscn").instantiate()
@@ -102,13 +93,6 @@ func run():
 	key(node,KEY_F3)
 	key(node,KEY_ENTER)
 	assert(node.camera.environment==null and node.world.visible and absf(node.car.position.y-node.a.y)<.2)
-	# A straight run must now fail, then recover upstream without resetting time.
-	for i in 2000:
-		node.a.drive(1./120.,1.,0.,0.,false)
-		if node.a.crashes:break
-	assert(node.a.crashes==1 and node.a.recovery>0. and node.a.clock>0.)
-	assert(not node.a.rocks.touches(node.a.x,node.a.d))
-	key(node,KEY_R)
 	node.a.d=7000.
 	node.a.y=node.a.h(0.,7000.)+.69
 	node._physics_process(1./120.)
@@ -123,13 +107,12 @@ func run():
 	assert(node.state==2)
 	key(node,KEY_ENTER)
 	assert(node.state==1)
-	var target:=0.
 	for i in 12000:
-		target=pilot(node.a,target)
-		if i%10==0 or node.a.d>=node.a.LENGTH[node.t]:
+		node.a.drive(1./120.,1.,0.,steer_to_gate(node.a),false)
+		if i%10==0 or node.a.finished:
 			node._physics_process(1./120.)
 		if node.state==3:break
-	assert(node.state==3 and node.record>0 and node.a.crashes==0)
+	assert(node.state==3 and node.record>0 and node.a.misses==0)
 	key(node,KEY_ENTER)
 	assert(node.best.size()>100 and node.state==1)
 	print("PASS: track, vehicle, pause, finish, saved replay ",node.record)

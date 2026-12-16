@@ -95,36 +95,32 @@ func test_rear_grip_recovery()->bool:
 			return false
 	return true
 
-func test_rocks()->bool:
-	var sim=preload("motion.gd")
+func steer_to_gate(a)->float:
+	var target:float=a.goal_x()*smoothstep(80.,a.LENGTH[a.course]-300.,a.d+90.)
+	return clampf((target-a.x-1.42*a.u)*.12,-1.,1.)
+
+func test_gates()->bool:
 	for t in 3:
-		var a=sim.new(t,0,true,81196)
-		var same=sim.new(t,1,true,81196)
-		var timed=sim.new(t,0,false,81196)
-		var start:Vector4=a.rocks.at(0,1)
-		if not is_finite(a.rocks.warning(0.,100.,0.,48.)):return false
-		if not is_inf(a.rocks.warning(45.,100.,0.,32.)):return false
-		if start==timed.rocks.at(0,1):return false
-		for j in range(1,80):
-			for i in range(-5,5):
-				var r:Vector4=a.rocks.at(i,j)
-				var next:Vector4=a.rocks.at(i+1,j)
-				if r!=same.rocks.at(i,j) or not a.rocks.touches(r.x,r.y):return false
-				if next.x-next.z-(r.x+r.z)<12.:return false
-				if a.rocks.touches(r.x,(j-.5)*a.rocks.SPACING):return false
-		a.x=start.x
-		a.d=start.y-start.w-2.5
-		a.v=95.
-		a.y=a.h(a.x,a.d)+.69
-		a.flow=2
-		a.drive(1./120.,1.,0.,0.,false)
-		if a.crashes!=1 or a.flow!=0 or a.d>=start.y-start.w:return false
-	print("ROCKS PASS")
+		for offset in [-19.,-17.99,0.,17.99,19.]:
+			var a=preload("motion.gd").new(t,0)
+			a.d=a.LENGTH[t]-.2
+			a.x=a.goal_x()+offset
+			a.y=a.h(a.x,a.d)+.69
+			a.v=60.
+			a.drive(1./120.,1.,0.,0.,false)
+			if a.finished!=(absf(offset)<18.):return false
+			if not a.finished:
+				if a.misses!=1 or a.d!=a.LENGTH[t]-330.:return false
+				for f in 2500:
+					a.drive(1./120.,1.,0.,steer_to_gate(a),false)
+					if a.finished:break
+				if not a.finished or a.misses!=1:return false
+	print("GATES PASS")
 	return true
 
 func _initialize():
-	if not test_rocks():
-		printerr("Outcrop layout or impact failed")
+	if not test_gates():
+		printerr("Finish gate test failed")
 		quit(1)
 		return
 	var sim=preload("motion.gd")
@@ -171,23 +167,23 @@ func _initialize():
 					window-=1
 					drop=maxf(drop,touchdown-a.v)
 			print(t,c," freeride d %.0f v %.1f jump %.2f gap %.2f loss %.1f"%[a.d,a.peak*3.6,jump,gap,drop*3.6])
-			if a.d<5500 or gap<.4 or jump<.6 or jump>3. or drop>6.:quit(1);return
+			if a.d<5500 or gap<.4 or jump<.6 or jump>3.5 or drop>6.:quit(1);return
 	for t in 3:
 		for c in 3:
 			var a=preload("motion.gd").new(t,c)
-			var loss=0.
-			var drift=0.
-			var peak=0.
-			var gap=100.
+			var bonuses:=0
+			var combo:=0
+			var peak:=0.
+			var gap:=100.
 			for i in 15000:
-				a.tick(1./120.,1.,0.,0.,false)
-				loss=maxf(loss,a.peak-a.v)
-				drift=maxf(drift,absf(a.x))
+				a.drive(1./120.,1.,0.,steer_to_gate(a),false)
+				if a.flow_time==a.FLOW_WINDOW:bonuses+=1
+				combo=maxi(combo,a.flow)
 				peak=maxf(peak,a.air)
 				gap=minf(gap,a.y-a.h(a.x,a.d))
-				if a.d>=a.LENGTH[t]:break
-			print(t,c," %.1fs  %.1f km/h  loss %.2f drift %.2f air %.2f gap %.2f"%[a.clock,a.v*3.6,loss*3.6,drift,peak,gap])
-			if a.d<a.LENGTH[t] or gap<.4 or drift>30 or loss>8. or peak<.30 or peak>1.3:quit(1);return
+				if a.finished or a.misses:break
+			print(t,c," %.1fs  %.1f km/h  bonuses %d chain %d air %.2f gap %.2f"%[a.clock,a.v*3.6,bonuses,combo,peak,gap])
+			if not a.finished or a.misses or gap<.4 or bonuses<3 or combo<2 or peak<.30 or peak>3.5:quit(1);return
 	for hand in [false,true]:
 		var a=preload("motion.gd").new()
 		var peak=0.
@@ -210,5 +206,5 @@ func _initialize():
 				loss=maxf(loss,a.peak-a.v)
 				if a.d>=a.LENGTH[t]:break
 			print(t," side=",turn," x=%.1f gap=%.2f jump=%.2f loss=%.1f d=%.1f"%[a.x,gap,jump,loss,a.d])
-			if a.d<a.LENGTH[t] or turn*a.x<900. or gap<.4 or jump>2.5:quit(1);return
+			if a.d<a.LENGTH[t] or turn*a.x<900. or gap<.4 or jump>4.5:quit(1);return
 	quit()

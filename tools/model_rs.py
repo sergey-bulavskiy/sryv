@@ -409,13 +409,21 @@ for e in (-1,1):
             slot([(.581,.809,.323),(.547,.851,.36),(.624,.897,.51),(.668,.877,.53)])
             for j in range(4):
                 tube(C,[fascia(t,.362+j*.042,.02) for t in span(.549+j*.026,.842+j*.011,14)],.009)
-            for m,z0,z1,d in [(B,.577,.688,.006),(D,.599,.671,.011),(R,.645,.659,.014)]:
-                surface(m,[[fascia(t,z+.012*t*t,d) for t in ts] for z in span(z0,z1,6)],(0,e,0))
-            for j in range(16):
-                a=.412+j*.033
-                surface(R,[[fascia(t+.022*f,.609+.033*f+.012*t*t,.016) for t in (a,a+.012)] for f in (0,1)],(0,e,0))
-            surface(C,[[fascia(t,z,d) for t in ts] for z,d in [(.107,-.177),(.109,.094),(.13,.095),(.174,.081),(.228,.062),(.267,.051),(.298,.038),(.314,-.007)]],(0,e,0))
-            for x in [.115,.247,.628]:
+            # Narrow the light bridge at the badge and wrap the two
+            # stepped banks of LEDs over the corners of the quarter panels.
+            def tail(t,f,d):
+                center=.631+.022*t*t
+                half=.021+.049*eased((t-.283)/.37)-.047*eased((t-.73)/.265)
+                return fascia(t,center+half*f,d)
+            for m,lo,hi,d in [(B,-1,1,.006),(D,-.79,.74,.011),(R,.38,.64,.016)]:
+                surface(m,[[tail(t,f,d) for t in span(0,.99,64)] for f in span(lo,hi,6)],(0,e,0))
+            for j in range(12):
+                a=.423+j*.041
+                surface(R,[[tail(t+.023*f,f,.017) for t in (a,a+.018)]
+                           for f in span(-.59,.18,4)],(0,e,0))
+            tube(B,[tail(t,-1,.008) for t in span(0,.978,48)],.004)
+            surface(C,[[fascia(t,z+.037*t**5,d) for t in ts] for z,d in [(.107,-.177),(.109,.094),(.13,.095),(.174,.081),(.228,.062),(.267,.051),(.298,.038),(.314,-.007)]],(0,e,0))
+            for x in [.115,.247]:
                 surface(C,[[(s*x+dx,y,z) for y,z in [(-2.215,.09),(-2.214,.181),(-2.165,.23),(-1.868,.157),(-1.868,.089)]] for dx in (-.006,.006)],(0,-1,0),False,True)
                 for dx in (-.006,.006):
                     surface(C,[[(s*x+dx,y,z) for y in (a,b)] for z,a,b in [(.09,-2.222,-1.868),(.181,-2.227,-2.00),(.23,-2.165,-2.163)]],(dx,0,0))
@@ -482,6 +490,12 @@ for obj in bpy.context.scene.objects:
         obj.location.y=1.242 if obj.location.y>0 else -1.242
     for vertex in obj.data.vertices:
         p=vertex.co
+        if not wheel and p.y< -1.65:
+            # Tuck in the diffuser corners below the vents and crown
+            # the deck without moving the wing or the centre exhausts.
+            rear=eased((-p.y-1.65)/.43)*eased((.905-p.z)/.15)
+            p.y+=rear*(.102*max(0,(abs(p.x)-.51)/.35)**2+.034*eased((.35-p.z)/.135)*eased((abs(p.x)-.5)/.22))
+            p.z+=rear*.019*eased((p.z-.674)/.101)*(1-(p.x/.91)**2)
         if wheel:
             p.x*=.801 if obj.location.y>0 else .865
     obj.data.update()
@@ -495,7 +509,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 root=Path(__file__).resolve().parents[1]
-folder=root/'builds/models-0.13'
+folder=root/'builds/models-0.14'
 folder.mkdir(exist_ok=True,parents=True)
 if '--clay' in sys.argv:
     scene=bpy.context.scene

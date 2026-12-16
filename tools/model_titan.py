@@ -364,7 +364,10 @@ for end in (-1,1):
             depth -= .031*ramp((z-.68)/.081)*ramp((1.011-z)/.067)*ramp((.62-q)/.117)
         else:
             depth = spline(z,[(.20,.112),(.312,.241),(.422,.294),(.535,.334),
-                              (.617,.314),(.762,.269),(.963,.281),(1.17,.257),(h,.207)])[0]
+                              (.617,.307),(.702,.266),(.812,.261),(.97,.29),
+                              (1.048,.271),(1.14,.263),(1.19,.274),(h,.207)])[0]
+            # Recess the number plate between the shoulders of the tailgate.
+            depth += .027*bell((z-.762)/.124)*(1-bell(q/.348))
         x = .639*k+(width_at_z-.639+o)*sin(a)
         return s*x,end*(E+(depth-.091*k*k+o)*cos(a)),z
 
@@ -379,9 +382,11 @@ for end in (-1,1):
         # Fill a convex loop in fascia space and roll a reveal around its edge.
         a = sum(p[0] for p in outline)/len(outline)
         b = sum(p[1] for p in outline)/len(outline)
-        for (x,z),(q,t) in zip(outline,outline[1:]+outline[:1]):
-            grid(mat,max(2,int(abs(x-q)*36)),12 if end>0 and abs(a)<.01 else 5,
-                 lambda u,v:nose(mix(a,mix(x,q,u),v),mix(b,mix(z,t,u),v),o))
+        edges = list(zip(outline,outline[1:]+outline[:1]))
+        reverse = end*sum(x*t-z*q for (x,z),(q,t) in edges)<0
+        for (x,z),(q,t) in edges:
+            grid(mat,max(2,int(abs(x-q)*36)),12 if abs(a)<.01 else 7,
+                 lambda u,v:nose(mix(a,mix(x,q,u),v),mix(b,mix(z,t,u),v),o),reverse)
         if rim:
             trace(rim,outline+[outline[0]],.008,o+.002)
 
@@ -459,29 +464,36 @@ for end in (-1,1):
         # Tail lamps sit directly under the rear shoulder.
         z_offset = .123
         panel(K,[(-.984,1.049),(0,1.032),(.984,1.049),(.897,.904),(-.897,.904)],.009,T)
-        trace(R,[(-.875,1.022),(0,.996),(.875,1.022)],.007,.019)
+        trace(R,[(-.875,1.022),(0,.996),(.875,1.022)],.008,.022)
         trace(M,[(-.672,.903),(0,.881),(.672,.903)],.006,.017)
         trace(C,[(-.078,.971),(0,.938),(.078,.971)],.008,.024)
-        panel(T,[(-.39,.716),(.39,.716),(.306,.555),(-.306,.555)],.009)
+        plate = [(-.331,.728),(.331,.728),(.377,.711),(.353,.588),
+                 (.315,.548),(-.315,.548),(-.353,.588),(-.377,.711)]
+        panel(T,plate,.008,K)
         box(B,(0,-2.476,.758),(.543,.027,.131),.012)
-        glyphs = [[(0,1),(1,1),(.5,1),(.5,0)],[(.5,0),(.5,1)],None,
+        glyphs = [[(.5,1),(.5,0)],[(.5,0),(.5,1)],[(.5,1),(.5,0)],
                   [(0,0),(.47,1),(.53,1),(1,0)],[(0,0),(0,1),(1,0),(1,1)]]
         for k,g in enumerate(glyphs):
-            sweep(C,[(-.199+k*.085+.058*x,-2.491,.724+.068*z) for x,z in (g or glyphs[0])],.004)
+            left = -.199+k*.085
+            sweep(C,[(left+.058*x,-2.493,.724+.068*z) for x,z in g],.004)
+            if k in (0,2):
+                sweep(C,[(left,-2.493,.792),(left+.058,-2.493,.792)],.004)
         sweep(C,[(.071,-2.491,.748),(.102,-2.491,.748)],.004)
         trace(M,[(-.68,.229),(-.46,.216),(.46,.216),(.68,.229)],.017,.032)
         for s in (-1,1):
             panel(D,[(s*x,z) for x,z in [(.461,1.02),(.9,1.049),(1.32,1.071),
                                         (1.149,.957),(.848,.914),(.536,.924)]],.013,K)
-            trace(R,[(.422*s,1.007),(.831*s,1.019),(1.272*s,1.057)],.008,.019)
-            trace(R,[(.5*s,.991),(.554*s,.946),(.831*s,.939),(1.13*s,.975)],.008,.025)
-            for i in range(10):
-                x = (.57+.037*i)*s
-                trace(R,[(x,.961),(x+.028*s,.991)],.004,.024)
+            trace(R,[(.447*s,1.01),(.831*s,1.021),(1.272*s,1.057)],.01,.028)
+            trace(R,[(.498*s,.997),(.553*s,.945),(.831*s,.936),(1.13*s,.975)],.008,.028)
+            # Raised light guides follow the corner in fascia coordinates.
+            for i in range(9):
+                x = .579+.054*i
+                z = .956+.037*max(0,(x-.795)/.25)
+                grid(R,3,4,lambda u,v:nose(s*(x+.021*u+.026*v),z+.036*v,.031),s<0)
             trace(B,[(s*.86,h-z_offset),(s*.816,1.048),(s*.816,.854),
                      (s*.741,.598),(s*.599,.531),(s*.351,.517),(0,.517)],.003,.003)
-            trace(D,[(.641*s,.463),(.931*s,.467),(1.051*s,.49)],.012,.008)
-            trace(W,[(.728*s,.463),(.922*s,.467)],.004,.019)
+            trace(D,[(.578*s,.458),(.889*s,.469),(1.08*s,.505)],.014,.014)
+            trace(W,[(.65*s,.46),(.88*s,.469),(1.025*s,.495)],.005,.027)
             panel(T,[(s*x,z) for x,z in [(.469,.385),(.885,.392),(.907,.284),(.525,.278)]],.017)
             for x in (.608,.753):
                 outline = [(s*(x+a),.33+b) for a,b in [(-.061,.019),(-.044,.034),(.048,.034),
@@ -574,7 +586,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vehicle_finish import bake_vehicle
 bake_vehicle()
-dest = Path("builds/models-0.13/Titan.blend").resolve()
+dest = Path("builds/models-0.14/Titan.blend").resolve()
 dest.parent.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(dest))
 bpy.ops.export_scene.gltf(export_vertex_color='ACTIVE',filepath=os.path.abspath('assets/Titan.glb'), export_format='GLB')

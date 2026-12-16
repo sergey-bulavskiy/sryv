@@ -8,13 +8,13 @@ class Ramp extends "motion.gd":
 
 const DT:=1./120.
 
-func land(car:Ramp,impact:=2.,tilt:=0.,slide:=0.,speed:=40.) -> void:
+func land(car:Ramp,impact:=2.,tilt:=0.,slide:=0.,speed:=40.,duration:=.5) -> void:
 	car.x=0.
 	car.d=0.
 	car.y=.69
 	car.pitch=atan(car.grade)+tilt
 	car.roll=atan(car.bank)
-	car.air=.5
+	car.air=duration
 	car.u=slide
 	car.v=speed
 	car.w=car.grade*speed+car.bank*slide-impact
@@ -24,13 +24,16 @@ func check_landings()->bool:
 	var car:=Ramp.new()
 	for level in [1,2,3,3]:
 		land(car)
-		if car.flow!=level or car.v<41. or car.flow_bonus>2.:return false
+		var gain:float=1.25+.75*level
+		if car.flow!=level or car.v<40.+gain or car.flow_bonus!=gain:return false
 		car.tick(DT,0.,0.,0.,false)
-		if car.flow!=level or car.v>42.5:return false
+		if car.flow!=level or car.v>40.5+gain:return false
 	car.flow_time=DT
 	car.tick(DT,0.,0.,0.,false)
 	if car.flow!=0 or car.flow_bonus!=0.:return false
 	land(car,2.,0.,0.,110.)
+	if car.flow_bonus!=2. or car.v<112.:return false
+	land(car,2.,0.,0.,120.)
 	if car.flow_bonus!=0.:return false
 	for grade in [0.,-.04,.2]:
 		car.grade=grade
@@ -48,6 +51,40 @@ func check_landings()->bool:
 	land(car)
 	return car.flow==0 and car.last_jump>.4
 
+func check_momentum()->bool:
+	for control in ["brake","hand","rise","impact","steer"]:
+		var car:=Ramp.new()
+		car.grade=-.08
+		land(car,2.,0.,0.,80.,.16)
+		if car.flow!=1 or car.flow_speed!=82.:return false
+		# Coast on level snow well beyond the combo timer.
+		car.grade=0.
+		car.pitch=0.
+		car.y=.69
+		car.w=0.
+		for i in 1080:car.tick(DT,0.,0.,0.,false)
+		if car.flow!=1 or not is_equal_approx(car.flow_time,1.):return false
+		for i in 360:car.tick(DT,0.,0.,0.,false)
+		if car.flow!=0 or car.flow_speed!=82. or car.v!=82.:return false
+		match control:
+			"rise":
+				car.grade=.2
+				car.d=0.
+				car.pitch=atan(car.grade)
+				car.w=car.grade*car.v
+				car.tick(DT,0.,0.,0.,false)
+				if car.v>=82. or car.flow_speed!=car.v:return false
+			"impact":
+				land(car,10.,0.,0.,82.)
+				if car.flow_speed!=0.:return false
+			"steer":
+				for i in 60:car.tick(DT,0.,0.,1.,false)
+				if car.u<=0. or car.yaw<=0. or car.flow_speed<=0.:return false
+			_:
+				car.tick(DT,0.,1. if control=="brake" else 0.,0.,control=="hand")
+				if car.flow_speed!=0. or car.v>=82.:return false
+	return true
+
 func check_controls()->bool:
 	var right:=Ramp.new()
 	var left:=Ramp.new()
@@ -64,6 +101,9 @@ func check_controls()->bool:
 func _init():
 	if not check_landings():
 		printerr("Flow landing checks failed")
+		quit(1)
+	elif not check_momentum():
+		printerr("Flow momentum checks failed")
 		quit(1)
 	elif not check_controls():
 		printerr("Air control checks failed")
