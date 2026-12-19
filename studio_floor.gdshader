@@ -32,5 +32,8 @@ void fragment() {
 		floor_color += reflected*(.095/13.)*exp(-.38*dot(q,q));
 	}
 	float grain = fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	floor_color = pow(max(floor_color,vec3(0.)),vec3(.4545));
+#endif
 	ALBEDO = floor_color*(1.+.037*(grain-.5));
 }

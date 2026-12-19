@@ -51,6 +51,10 @@ if ($temp.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Set TEMP to a directory outside the project.'
 }
 Invoke-CheckedGodot $root '--version' '(?m)^4\.8\.stable\.official\.'
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    python "$PSScriptRoot\snow_shader.py" --check
+    if ($LASTEXITCODE -ne 0) { throw 'Terrain shader verification failed.' }
+}
 $builds = Join-Path $root 'builds'
 [void][IO.Directory]::CreateDirectory($builds)
 [IO.File]::WriteAllText("$builds\.gdignore", '')

@@ -12,9 +12,9 @@ func run():
 	camera.near=.16
 	var count:=0
 	for freeride in [false,true]:
-		for track in 3:
+		for track in Sim.LENGTH.size():
 			var a=Sim.new(track,1,freeride,413)
-			for i in 80:
+			for i in maxi(80,ceili(Sim.LENGTH[track]/41.)+1):
 				a.x=270.*sin(i*.18)
 				a.d=i*41.
 				a.y=a.h(a.x,a.d)+.69+[0.,4.,24.,100.][i%4]

@@ -11,7 +11,9 @@ void vertex() {
 
 void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
-	float facing = max(dot(n,VIEW),0.);
+	// Interpolated normals can be slightly longer than one. Keep the
+	// fractional power below well-defined at normal incidence.
+	float facing = clamp(dot(normalize(n),normalize(VIEW)),0.,1.);
 	// A coarser metallic base under the smooth clear coat. Suppress subpixel
 	// flakes at distance, and anchor their pattern to the body in turns.
 	vec3 p = point*420.;
@@ -21,6 +23,9 @@ void fragment() {
 	grain *= 1.-smoothstep(.65,3.,length(fwidth(p)));
 	vec3 base = mix(pigment,edge,pow(1.-facing,1.08));
 	ALBEDO = base*(1.+grain*.18);
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = mix(ALBEDO, sqrt(max(ALBEDO,vec3(0.))),.19);
+#endif
 	AO = COLOR.r;
 	METALLIC = .49;
 	ROUGHNESS = .345+grain*.034;

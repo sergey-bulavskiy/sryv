@@ -26,6 +26,23 @@ var start_y:=0.
 var fx=preload("effects.gd").new()
 var hud=CanvasLayer.new()
 var title
+var brand:Label
+var panorama:=preload("course_view.gd").new()
+var index_label:Label
+var terrain_note:Label
+var vehicle_label:Label
+var mode_label:Label
+var summary_label:Label
+var action_label:Label
+var exit_label:Label
+var action_back:=ColorRect.new()
+var menu_panel:=ColorRect.new()
+var race_panels:Array[ColorRect]=[]
+const CHARACTER=[
+	"Мягкие склоны и короткие прыжки", "Ветреные седловины", "Крутые склоны в сумерках",
+	"Высокий борт над открытой долиной", "Виражи между снежными стенами", "Серии длинных волн",
+	"Узкий хребет и боковые спуски", "Затяжные обрывы и быстрые выкаты", "Глубокие снежные впадины", "Две расходящиеся ложбины"
+]
 var info
 var hint
 var inspect_hint:Label
@@ -49,7 +66,7 @@ var spring_label:Label
 var spring_bar:=ColorRect.new()
 var flow_label:Label
 var flow_meter:=ColorRect.new()
-const TRACK=["ЛИЛОВЫЙ ПЕРЕВАЛ","ХОЛОДНЫЙ ФРОНТ","ПОЛЯРНАЯ НОЧЬ"]
+const TRACK=Sim.TRACK
 const CARS=["ИСКРА   /   GT","ТИТАН   /   AWD","ВИХРЬ   /   RS"]
 func label(x,y,size,color=Color.WHITE):
 	var l=Label.new()
@@ -94,21 +111,44 @@ func _ready():
 	add_child(camera)
 	add_child(fx)
 	camera.near=.16
-	camera.far=8500.
+	camera.far=10000.
 	add_child(hud)
-	var panel=ColorRect.new()
-	panel.color=Color("0c1426e9")
-	panel.size=Vector2(470,720)
-	hud.add_child(panel)
-	title=label(54,116,100)
-	info=label(62,286,23)
-	hint=label(62,533,18,Color("ff9055"))
+	menu_panel.color=Color("0c1426f7")
+	menu_panel.size=Vector2(470,720)
+	hud.add_child(menu_panel)
+	title=label(31,1,77)
+	brand=label(318,51,18,Color("ff9454"))
+	brand.text="A L P I N E"
+	panorama.position=Vector2(0,115)
+	panorama.size=Vector2(470,164)
+	hud.add_child(panorama)
+	info=label(32,292,23)
+	index_label=label(355,297,17,Color("a7bdd3"))
+	terrain_note=label(33,329,17,Color("a7bdd3"))
+	vehicle_label=label(32,368,22)
+	mode_label=label(32,417,20,Color("d8e4f2"))
+	summary_label=label(32,450,17,Color("a7bdd3"))
+	action_back.color=Color("ff8245")
+	action_back.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	action_back.mouse_entered.connect(func():action_back.color=Color("ff9c65"))
+	action_back.mouse_exited.connect(func():action_back.color=Color("ff8245"))
+	action_back.gui_input.connect(activate_from_menu)
+	action_back.size=Vector2(406,48)
+	action_back.position=Vector2(32,494)
+	hud.add_child(action_back)
+	action_label=label(49,503,20,Color("0c1426"))
+	action_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	action_label.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+	hint=label(32,556,17,Color("d5e0ed"))
+	hint.text="WASD    Руль, газ и тормоз      C    Камера\nShift    Подвеска        Пробел    Ручник\nF2    Графика        F3    FPS        M    Звук\nF5    Настройки       F11    Полный экран"
+	exit_label=label(32,670,17,Color("d5e0ed"))
 	for rect in [Rect2(24,22,510,52),Rect2(24,582,352,108)]:
 		var bg=ColorRect.new()
 		bg.position=rect.position
 		bg.size=rect.size
 		bg.color=Color("091328bd")
 		hud.add_child(bg)
+		race_panels.append(bg)
 	stats=label(42,32,21)
 	speed=label(42,581,56)
 	slide=label(48,655,18)
@@ -152,7 +192,7 @@ func setup():
 	a.tuning=handling.values
 	cy=a.y
 	start_y=a.y
-	a.roll=atan((a.h(.84,0.)-a.h(-.84,0.))/1.68)
+	a.roll=atan((a.h(.84,0.)-a.h(-.84,0.))*cos(a.pitch)/1.68)
 	if not world or world.a.course!=t or world.a.freeride!=freeride or world.a.map_id!=a.map_id:
 		if world:
 			remove_child(world)
@@ -160,6 +200,7 @@ func setup():
 		world=Ridge.new()
 		add_child(world)
 		world.build(a)
+		fx.flakes.set_shader_parameter("density",Ridge.LIGHTING[t].flakes)
 		apply_quality()
 	if car:
 		car.queue_free()
@@ -214,7 +255,7 @@ func menu():
 	if state!=0:inspecting=false
 	hud.visible=not inspecting
 	apply_render_scale()
-	var leaving_studio:bool=camera.environment==studio and state==1
+	var leaving_studio:bool=state==1 and (camera.environment==studio or a.clock==0.)
 	world.visible=state!=0
 	danger.hide()
 	fx.visible=state!=0
@@ -232,15 +273,35 @@ func menu():
 	spring_panel.hide()
 	spring_label.hide()
 	spring_bar.hide()
-	for l in [hud.get_child(0),title,info,hint]:l.visible=state!=1
-	for l in [stats,speed,bar,slide,hud.get_child(4),hud.get_child(5)]:l.visible=state==1
+	for item in [menu_panel,title,brand,panorama,info,hint,action_label,action_back,exit_label]:item.visible=state!=1
+	for item in [index_label,terrain_note,vehicle_label,mode_label,summary_label]:item.visible=state==0
+	for item in [stats,speed,bar,slide]:item.visible=state==1
+	for panel in race_panels:panel.visible=state==1
 	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]
 	var pb="—" if not record else "%.2f с"%record
-	info.text=("ФРИРАЙД    /    Tab   К финишу" if freeride else "НА ВРЕМЯ    /    Tab   Фрирайд")+"\n\n←  "+TRACK[t]+"  →\n↑  "+CARS[c]+"  ↓\n\n" + ("Спуск без финиша" if freeride else "Финиш через %.2f км\nРекорд   %s"%[Sim.LENGTH[t]/1000.,pb])
-	if state==0 and freeride:info.text+="\nN   Новый склон   №%06d"%map_id
-	if state==2 and freeride:info.text="ФРИРАЙД   /   %d м\n№%06d\nМаксимум   %d км/ч\nВ полете   %.2f с"%[a.d,map_id,a.peak*3.6,a.flight]
-	elif state>=2:info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полете   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
-	hint.text="ENTER    "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЕ РАЗ"][state]+"\nShift    Поджать подвеску     F5    Настройки\nWASD    Руль, газ и тормоз\nПробел    Ручник     C    Камера\nM    Звук      Esc    "+("Выход" if state==0 else "В меню")+"\nF2    Графика     F3    FPS"
+	if state==0:
+		info.text="←  "+TRACK[t]+"  →"
+		index_label.text="%02d  /  %02d"%[t+1,TRACK.size()]
+		terrain_note.text=CHARACTER[t]
+		vehicle_label.text="↑  "+CARS[c]+"  ↓"
+		mode_label.text="ФРИРАЙД      Tab   К финишу" if freeride else "НА ВРЕМЯ      Tab   Во фрирайд"
+		summary_label.text="Без финиша   •   N   Новый склон   №%06d"%map_id if freeride else "%.2f км   •   Перепад %d м   •   Рекорд %s"%[a.goal*.001,roundi(start_y-a.h(a.gate_x,a.goal)-.69),pb]
+	elif state==2 and freeride:
+		info.text="ФРИРАЙД   /   %d м\n№%06d\nМаксимум   %d км/ч\nВ полёте   %.2f с"%[a.d,map_id,a.peak*3.6,a.flight]
+	elif state>=2:
+		info.text="%s   /   %.2f с\n\nМаксимум   %d км/ч\nВ полёте   %.2f с\nРекорд   %s"%[TRACK[t],a.clock,a.peak*3.6,a.flight,pb]
+	action_label.text="ENTER     "+["СТАРТ","","ПРОДОЛЖИТЬ","ЕЩЁ РАЗ"][state]
+	exit_label.text="Esc    "+("Выход" if state==0 else "В меню")
+func activate_from_menu(event:InputEvent):
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		start_run(false)
+		get_viewport().set_input_as_handled()
+
+func start_run(restart:bool):
+	if state==3 or restart:setup()
+	state=1
+	menu()
+
 func reload_handling(startup:=false):
 	var error:String=handling.reload_file()
 	if startup and error.is_empty():return
@@ -286,13 +347,11 @@ func _input(e):
 		elif state==1:state=2;menu()
 		else:state=0;setup()
 	elif k==KEY_ENTER or k==KEY_R:
-		if state==3 or k==KEY_R:setup()
-		state=1
-		menu()
+		start_run(k==KEY_R)
 	elif k==KEY_C:view=(view+1)%3
 	elif state==0:
 		if k==KEY_TAB:freeride=not freeride;setup()
-		if k==KEY_LEFT or k==KEY_RIGHT:t=posmod(t+(1 if k==KEY_RIGHT else -1),3);setup()
+		if k==KEY_LEFT or k==KEY_RIGHT:t=posmod(t+(1 if k==KEY_RIGHT else -1),TRACK.size());setup()
 		if k==KEY_UP or k==KEY_DOWN:c=posmod(c+(1 if k==KEY_DOWN else -1),3);setup()
 func held(k):return Input.is_physical_key_pressed(k)
 func world_height(x,d):return a.h(x,d)
@@ -315,7 +374,7 @@ func _physics_process(dt):
 		danger.text="ФИНИШ   "+("↑" if absf(dx)<=18. else ("←" if dx<0. else "→")+"  %d м"%ceili(absf(dx)))
 		if a.recovery>0.:danger.text="МИМО ВОРОТ   /   Ещё заход"
 	car.update_pose(a,brake,dt)
-	var shade:=1.-smoothstep(.8,2.4,a.y-a.h(a.x,a.d))
+	var shade:float=1.-smoothstep(.78,2.4,(car.position.y-a.h(a.x,a.d))*car.basis.y.y)
 	world.snow.set_shader_parameter("contact_patch",Vector4(a.x,-a.d,a.yaw,shade))
 	cy=preload("res://chase.gd").follow(camera,a,view,freeride,cy,dt,car.transform)
 	if hit:
@@ -367,6 +426,8 @@ func apply_render_scale():
 	vp.scaling_3d_scale=.78 if economy else scale_factor
 func apply_quality():
 	var vp=get_viewport()
+	world.set_quality(not economy)
+	if state==0:panorama.show_course(world,a,economy)
 	world.env.ssao_enabled=not economy and RenderingServer.get_current_rendering_method()=="forward_plus"
 	vp.msaa_3d=Viewport.MSAA_DISABLED if economy else Viewport.MSAA_4X
 	if RenderingServer.get_current_rendering_method()=="forward_plus":

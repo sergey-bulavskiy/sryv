@@ -6,6 +6,21 @@ func key(node,k):
 	node._input(e)
 func _initialize():run.call_deferred()
 
+class BankedLanding extends "motion.gd":
+	func h(px:float,s:float)->float:
+		return -.48*s-.72*px
+
+func check_tyre_contact(car,kind:int):
+	var sim:=BankedLanding.new(0,kind)
+	sim.y=.405
+	sim.pitch=-.62
+	sim.roll=.23
+	sim.damping_time=.44
+	car.update_pose(sim,false,0.)
+	for hub in car.hubs:
+		var foot:Vector3=hub.global_position-car.basis.y*car.radius
+		assert(foot.y>=sim.h(foot.x,-foot.z)-.002)
+
 func check_proportions(car,kind:int):
 	# Measure the actual imported vertices, including both mirrors, in vehicle space.
 	var bounds:=AABB()
@@ -74,17 +89,28 @@ func run():
 	key(node,KEY_ESCAPE)
 	for open_mode in [true,false]:
 		node.freeride=open_mode
-		for track in 3:
-			node.t=track
+		for track in node.TRACK.size():
 			node.c=(track+1)%3
-			node.setup()
+			if track==0:
+				node.t=0
+				node.setup()
+			else:
+				key(node,KEY_RIGHT)
+			assert(node.t==track and node.a.course==track and node.world.a.course==track)
+			assert(node.world.snow.get_shader_parameter("course")==track)
+			assert(is_equal_approx(node.world.snow.get_shader_parameter("descent"),node.a.descent))
+			assert(is_equal_approx(node.world.snow.get_shader_parameter("gate_x"),node.a.goal_x()))
+			assert(node.info.text.contains(node.TRACK[track]))
+			assert(node.panorama.field.material_override==node.world.snow)
+			assert(node.panorama.eye.environment==node.world.env)
 			assert(node.car.brake_light!=null and node.car.hubs.size()==4)
 			assert(node.car.get_child(0).scale.is_equal_approx(Vector3.ONE))
 			assert(absf(node.car.radius-[.36066,.405,.345][node.c])<.001)
 			var base:float=node.car.hubs[2].position.z-node.car.hubs[0].position.z
 			assert(absf(base-[2.650,2.997,2.484][node.c])<.002)
-			if open_mode:
+			if open_mode and track<3:
 				check_proportions(node.car,node.c)
+				check_tyre_contact(node.car,node.c)
 				var tail:float=node.car.brake_light.emission_energy_multiplier
 				node.car.update_pose(node.a,true,0.)
 				assert(node.car.brake_light.emission_energy_multiplier>tail*3.)
@@ -99,6 +125,10 @@ func run():
 				var point:=eye.lerp(node.car.position,j/16.)
 				assert(point.y>node.a.h(point.x,-point.z)+.35)
 			await process_frame
+		key(node,KEY_RIGHT)
+		assert(node.t==0)
+		key(node,KEY_LEFT)
+		assert(node.t==node.TRACK.size()-1)
 	node.t=0
 	node.c=0
 	node.freeride=true
@@ -107,7 +137,15 @@ func run():
 	key(node,KEY_F2)
 	key(node,KEY_F2)
 	key(node,KEY_F3)
-	key(node,KEY_ENTER)
+	await process_frame
+	var press:=InputEventMouseButton.new()
+	press.pressed=true
+	press.button_index=MOUSE_BUTTON_LEFT
+	press.position=node.action_label.get_global_rect().get_center()
+	root.push_input(press,true)
+	press.pressed=false
+	root.push_input(press,true)
+	assert(node.state==1 and not node.panorama.visible)
 	assert(node.camera.environment==null and node.world.visible and absf(node.car.position.y-node.a.y)<.2)
 	node.a.d=7000.
 	node.a.y=node.a.h(0.,7000.)+.69

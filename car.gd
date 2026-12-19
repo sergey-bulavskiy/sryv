@@ -2,6 +2,9 @@ extends Node3D
 
 const MODELS=[preload("res://assets/Iskra.glb"),preload("res://assets/Titan.glb"),preload("res://assets/RS.glb")]
 var radius:float
+var jounce:float
+var touching:=[false,false,false,false]
+var stroke:=PackedFloat64Array([0.,0.,0.,0.])
 var hubs:Array[Node3D]=[]
 var wheels:Array[Node3D]=[]
 const TAIL_ENERGY=.82
@@ -46,6 +49,7 @@ func finish_material(original:StandardMaterial3D,kind:int)->Material:
 	return mat
 
 func build(kind,ghost:=false):
+	jounce=[.042,.071,.044][kind]
 	var model:Node3D=MODELS[kind].instantiate()
 	add_child(model)
 	model.position.y=-.69
@@ -82,16 +86,34 @@ func build(kind,ghost:=false):
 func update_pose(a,brake,dt):
 	position=Vector3(a.x,a.y,-a.d)
 	rotation=Vector3(a.pitch,-a.yaw,a.roll)
-	position.y+=minf(.17,.69*(1./maxf(.75,basis.y.y)-1.))*(1.-smoothstep(.0,.2,a.air))
-	if brake_light:brake_light.emission_energy_multiplier=STOP_ENERGY if brake else TAIL_ENERGY
+	# Suspension stroke is longer in the simulation than the clearance in
+	# the arches. Compress the last part progressively to protect the sills.
+	var up:=maxf(.39,basis.y.y)
+	var load_amount:=1.-smoothstep(.02,.24,a.air)
+	var gap:float=a.y-a.h(a.x,a.d)
+	var compression:=maxf(0.,.69-gap)*up
+	var stop:float=(compression-jounce*tanh(compression/jounce))*load_amount
+	position.y+=.69*(1.-up)*load_amount/up
+	# Measure the tyre bottoms on the oriented suspension axes. When one
+	# wheel reaches its stop, transfer the excess motion to the chassis.
 	for i in 4:
-		hubs[i].position.y=radius-.69+a.travel[i]
-		# The mesh and the suspension use different track widths. Seat each
-		# loaded tyre on the local snow plane at its actual hub position.
-		if a.air==0.:
-			var center:=transform*hubs[i].position
-			var up:=maxf(.75,basis.y.y)
-			var error:float=a.h(center.x,-center.z)+radius/up-center.y
-			hubs[i].position.y+=clampf(error*up,-.09,.09)
+		stroke[i]=a.travel[i]
+		if gap<3.6 or a.air==0.:
+			var hub:=hubs[i].position
+			var foot:=transform*Vector3(hub.x,-.69,hub.z)
+			stroke[i]=(a.h(foot.x,-foot.z)-foot.y)*up
+			stop=maxf(stop,stroke[i]-jounce-.015)
+	position.y+=stop/up
+	if brake_light:brake_light.emission_energy_multiplier=STOP_ENERGY if brake else TAIL_ENERGY
+	var extra:=0.
+	for i in 4:
+		hubs[i].position.y=radius-.69+clampf(stroke[i]-stop,-.13,jounce+.018)
+		touching[i]=a.air==0. and stroke[i]-stop>-.135
+		# The body normal can differ radically from the slope at first
+		# impact. Pivot on the deepest tyre as the suspension settles.
+		if gap<3.6 and (a.damping_time>0. or stop>.045 or a.air>0.):
+			var foot:=transform*(hubs[i].position-Vector3.UP*radius)
+			extra=maxf(extra,a.h(foot.x,-foot.z)-foot.y)
 		hubs[i].rotation.y=-a.steer*.24 if i<2 else 0.
 		wheels[i].rotate_x(-a.v*dt/radius)
+	position.y+=extra

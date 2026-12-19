@@ -1,11 +1,11 @@
-extends RefCounted
+extends "terrain.gd"
 
-const LENGTH = [1850,2400,3100]
 const MASS = [1360.,1780.,1210.]
-const BASE = [1.32,1.46,1.27]
+const BASE = [1.325,1.4985,1.242]
+const HALF_TRACK = [.8395,.851,.769]
+var patch:=PackedFloat64Array([0.,0.,0.,0.])
 var tuning:Dictionary=preload("handling.gd").new().values
 var drift:=0.
-var course:int
 var model:int
 var x:=0.
 var d:=0.
@@ -45,64 +45,14 @@ var flow_bonus:=0.
 var flow_speed:=0.
 const FLOW_WINDOW:=10.
 
-var freeride:=false
-var map_id:=0
 var finished:=false
 var misses:=0
 var recovery:=0.
 func _init(t=0,c=0,open=false,number:=0):
-	freeride=open
-	map_id=number if open else 0
-	course=t
+	super(t,open,number)
 	model=c
 	y=h(0.,0.)+.69
 	pitch=atan((h(0.,1.)-h(0.,-1.))*.5)
-
-# Exact integer hash on CPU and GPU. No texture wrapping or prebuilt track tiles.
-func sample_cell(i:int,j:int)->float:
-	var n:=(i*73856093 ^ j*19349663 ^ map_id*83492791)&2147483647
-	n=((n^(n>>16))*73244475)&2147483647
-	n=((n^(n>>16))*73244475)&2147483647
-	return float(n&65535)/32767.5-1.
-
-func field(px:float,pz:float)->float:
-	var i:=floori(px)
-	var j:=floori(pz)
-	var tx:=smoothstep(0.,1.,px-i)
-	var tz:=smoothstep(0.,1.,pz-j)
-	return lerpf(lerpf(sample_cell(i,j),sample_cell(i+1,j),tx),
-		lerpf(sample_cell(i,j+1),sample_cell(i+1,j+1),tx),tz)
-
-func h(a:float,s:float)->float:
-	# Broad meandering snow valleys, with asymmetric windswept sides.
-	var region:=field(a/330.+3.7,s/660.+course*4.1)
-	var local:=field(a/165.+course*2.,s/290.+.31)
-	var phase:=course*2.15+region*1.6
-	var sweep:=37.*sin(s*.0047+phase)+13.*sin(s*.01-course+local)
-	var crosshill:=a+sweep+24.*local
-	var side:=.5-.5*cos(.021*crosshill)
-	var ridge:=side*side*(40.+16.*sin(.005*s+.005*a+phase)+12.*local)
-	# A second set of shorter diagonal spurs divides the valley into lines.
-	var finger:=.5+.5*cos(.045*a+.009*s+phase+1.9*local)
-	var saddle:=.5+.5*sin(.011*s-.013*a+1.6*region+course)
-	var spur:=finger*finger*(3.+13.*saddle*saddle)
-	var bowl:=4.*sin(.011*s+.009*a+phase)+1.9*sin(.018*s-.016*a+local)
-	var cut:=.5+.5*cos(.073*a-.011*s+1.6*sin(s*.012+course)+2.4*local)
-	var flank:=.5+.5*sin(.017*s+.019*a+phase)
-	var knife:=cut*cut*cut*(2.+14.*flank*flank)
-	var shape:=ridge+knife+spur+bowl+7.*region+3.*local
-	# Snow shelves with lips of different depths and an extended landing slope.
-	var edge:=s+24.*sin(.018*a+.008*s+phase)+31.*sin(.005*s+course)+22.*local
-	var span:=174.-course*9.
-	var tier:=floorf(edge/span)
-	var dist:=edge-span*(tier+.5)
-	var width:=13.+2.4*sin(.021*a+.011*s+phase)
-	var drop:=3.6*tier+1.8*(1.+tanh(dist/width))
-	var lip:=(.62+.52*sin(.033*a+.013*s+local))*exp(-dist*dist/470.)
-	var fade:=smoothstep(0.,230.,s)
-	var runout:=1. if freeride else 1.-smoothstep(float(LENGTH[course])-360.,float(LENGTH[course])-40.,s)
-	var base:=-(.293+.021*course)*s-3.6*s/span
-	return base+runout*(fade*shape+lip-drop+3.6*s/span)+.09*sin(.044*s+.043*a)
 
 func clear_flow():
 	flow_speed=0.
@@ -118,8 +68,9 @@ func touchdown(sx:float,sd:float,cs:float,sn:float):
 	var speed:=sqrt(u*u+v*v)
 	var grade:=(sx*u+sd*v)/maxf(speed,1.)
 	var impact:=(grade*speed-w)/sqrt(1.+sx*sx+sd*sd)
-	var tilt:=pitch-atan(sd*cs+sx*sn)
-	var bank:=roll-atan(sx*cs-sd*sn)
+	var target:=atan(sd*cs+sx*sn)
+	var tilt:=pitch-target
+	var bank:=roll-atan((sx*cs-sd*sn)*cos(target))
 	if impact>9.4 or impact>speed*.24:
 		clear_flow()
 		return
@@ -151,19 +102,44 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	var sn:=sin(yaw)
 	var stiffness:float=[94.,77.,111.][model]
 	var sag:=9.81/stiffness
+	# Project the wheelbase and track onto the snow in the body's actual pose.
+	# Eight shared samples supply all four contact heights and second-order
+	# one-sided derivatives along both axles and along both sides of the car.
+	var half_track:float=HALF_TRACK[model]
+	var pc:=cos(pitch)
+	var ps:=sin(pitch)
+	var rc:=cos(roll)
+	var rs:=sin(roll)
+	var front_x:=base*sn*pc
+	var front_d:=base*cs*pc
+	var right_x:=half_track*(cs*rc-sn*ps*rs)
+	var right_d:=half_track*(-sn*rc-cs*ps*rs)
+	var mid_front:=h(x+front_x,d+front_d)
+	var mid_rear:=h(x-front_x,d-front_d)
+	var mid_left:=h(x-right_x,d-right_d)
+	var mid_right:=h(x+right_x,d+right_d)
+	patch[0]=h(x+front_x-right_x,d+front_d-right_d)
+	patch[1]=h(x+front_x+right_x,d+front_d+right_d)
+	patch[2]=h(x-front_x-right_x,d-front_d-right_d)
+	patch[3]=h(x-front_x+right_x,d-front_d+right_d)
 	for i in 4:
-		var side:=.84 if i%2 else -.84
+		var side:=half_track if i%2 else -half_track
 		var f:=base if i<2 else -base
-		var a:=x+side*cs+f*sn
-		var s:=d+f*cs-side*sn
-		var sx:=(h(a+.15,s)-h(a-.15,s))/.3
-		var sd:=(h(a,s+.15)-h(a,s-.15))/.3
-		bank_slope+=(sx*cs-sd*sn)*.25
-		grade_slope+=(sd*cs+sx*sn)*.25
-		var comp:=.69+sag+h(a,s)-y-f*sin(pitch)-side*sin(roll)
+		var mid_axle:=mid_front if i<2 else mid_rear
+		var mid_side:=mid_right if i%2 else mid_left
+		var along:=(3.*patch[i]-4.*mid_side+patch[i^2])/(2.*f*pc)
+		var cross:=((3.*patch[i]-4.*mid_axle+patch[i^1])/(2.*side)+along*ps*rs)/rc
+		var sx:=cross*cs+along*sn
+		var sd:=along*cs-cross*sn
+		bank_slope+=cross*.25
+		grade_slope+=along*.25
+		var comp:=.69+sag+patch[i]-y-f*ps-side*pc*rs
 		travel[i]=clampf(comp-sag,-sag,.205)
-		if comp<=0.: continue
-		var speed:=sx*(u+spin*(s-d))+sd*(v-spin*(a-x))-w-f*pitch_rate-side*roll_rate
+		if comp<=0.:continue
+		var fore:=f*pc-side*ps*rs
+		var speed:=sx*u+sd*v-w+spin*(cross*fore-along*side*rc)
+		speed-=pitch_rate*(fore+along*(f*ps+side*pc*rs))
+		speed-=roll_rate*side*(rc*(pc+along*ps)+cross*rs)
 		var damper:=speed*(8.4 if speed>0 else 13.2)
 		# Active suspension shortens the loaded rest length, keeping wheel centres on the snow.
 		comp-=.068*compression
@@ -222,7 +198,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	if lift>.05:
 		if air<.001 and pop_time<=0.:powered_jump=false
 		held_throttle=gas>.5
-		road_bank=atan(bank_slope)
+		road_bank=atan(bank_slope*pc)
 		if brake>0. or hand:clear_flow()
 		if air>.14:
 			damping_time=.48
@@ -232,7 +208,7 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 				touchdown(-across/lift,-downhill/lift,cs,sn)
 		if air>0.:powered_jump=false
 		air=0.
-		var mu:float=[.63,.56,.52][course]*(.97+.03*cos(.037*d+.23*x))
+		var mu:float=GRIP[course]*(.97+.03*cos(.037*d+.23*x))
 		grip=mu
 		# Release braking immediately, then rebuild rear traction on snow.
 		var recovery_step:float=(1.-tuning.handbrake_grip)*dt/tuning.recovery
@@ -278,11 +254,15 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 		if held_throttle:pitch_input=clampf((atan2(w,maxf(v,1.))-pitch)*1.8,-.4,.4)
 		pitch_rate+=dt*(2.45*pitch_input-4.1*pitch_rate)
 		# A held key sets a small target bank rather than adding roll indefinitely.
-		var air_bank:=clampf(road_bank,-.16,.16)-turn*.098
+		var air_bank:=lerpf(road_bank,clampf(road_bank,-.16,.16),smoothstep(.0,.68,air))
+		var clearance:=y-.69-(patch[0]+patch[1]+patch[2]+patch[3])*.25
+		var approach:=smoothstep(.10,.30,air)*(1.-smoothstep(.2,4.5,clearance))
+		air_bank=lerpf(air_bank,clampf(atan(bank_slope*pc),-.60,.60),approach*.74)-turn*.098
 		var stabilize:=smoothstep(.02,.10,absf(roll-road_bank)+absf(turn))
 		roll_rate+=dt*(25.*(air_bank-roll)*stabilize-roll_rate*lerpf(2.98,7.,stabilize))
 	spin=clampf(spin,-.68,.68)
 	yaw=clampf(yaw+dt*spin,-.65,.65)
+	if absf(yaw)>=.65 and yaw*spin>0.:spin=0.
 	pitch_rate+=dt*((tx+.49*ax)/1.85-.44*pitch_rate)
 	if lift>.05:
 		# Resist roll relative to the snow, not relative to the horizon.
@@ -299,23 +279,31 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 		pitch_rate=lerpf(pitch_rate,target_rate,damping*(1.-exp(-dt*36.)))
 		var limit:=lerpf(4.,1.15,damping)
 		pitch_rate=clampf(pitch_rate,-limit,limit)
-		roll_rate=lerpf(roll_rate,clampf(8.*(atan(bank_slope)-roll),-1.,1.),damping*(1.-exp(-dt*28.)))
-	pitch=clampf(pitch+dt*pitch_rate,-.67,.67)
-	roll=clampf(roll+dt*roll_rate,-.42,.42)
-	var drag:=((.00070 if freeride else .0012)*1360./m+.00018)*v*v+.23
+		roll_rate=lerpf(roll_rate,clampf(8.*(atan(bank_slope*pc)-roll),-1.,1.),damping*(1.-exp(-dt*28.)))
+	pitch=clampf(pitch+dt*pitch_rate,-.91,.91)
+	# Never feed an impossible angular rate back to the wheel dampers.
+	if absf(pitch)>=.91 and pitch*pitch_rate>0.:pitch_rate=0.
+	roll=clampf(roll+dt*roll_rate,-1.03,1.03)
+	if absf(roll)>=1.03 and roll*roll_rate>0.:roll_rate=0.
+	var drag:=((.00070 if freeride else .00088)*1360./m+.00018)*v*v+.23
 	# Keeping the active suspension loaded trades speed for a lower line.
 	var scrub:=compression*smoothstep(.6,1.35,press_time)*minf(2.2,v*.036) if lift>.05 else 0.
 	var driven:=v+dt*(ax*cs-ay*sn+downhill-scrub)
 	# Only cancel drag. Never undo a loss from the terrain or tyres.
 	v=maxf(0.,maxf(driven-dt*drag,minf(driven,flow_speed)))
 	flow_speed=minf(flow_speed,v)
-	u+=dt*(ay*cs+ax*sn+across*0.25-.075*u)
+	u+=dt*(ay*cs+ax*sn+across*.43-.075*u)
 	# High-speed aerodynamic load limits long, uncontrollable flights.
 	var downforce:=(.0012*(v*v+u*u)+.62*maxf(0.,w+v*.28))*smoothstep(.48,1.05,air)
 	# Steep banks can launch the car almost vertically. Damp that component
 	# progressively, leaving the short hops used for flow untouched.
 	var settle:=smoothstep(.65,1.65,air)*(24.+2.15*maxf(0.,w+.35*v))
-	w+=dt*(lift-9.81-downforce-settle-pin)
+	settle+=smoothstep(1.65,2.4,air)*8.
+	# Limit only unusually steep departures relative to the fall line.
+	# Bleed off the excess close to launch, without a late downward kick.
+	var climb:=maxf(0.,w+v*descent-16.)
+	var lift_drag:=.026*climb*climb*smoothstep(.10,.55,air)
+	w+=dt*(lift-9.81-downforce-settle-lift_drag-pin)
 	if damping>0. and lift>.05:
 		var ground_speed:=grade_slope*(v*cs+u*sn)+bank_slope*lateral
 		w=lerpf(w,minf(w,ground_speed+.85),damping)
@@ -332,9 +320,6 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 		roll_rate*=.42
 	clock+=dt
 	peak=maxf(peak,v)
-
-func goal_x()->float:
-	return [-94.,132.,-168.][course]
 
 func drive(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	if finished:return
@@ -357,7 +342,7 @@ func drive(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	x=goal_x()+clampf(x-goal_x(),-70.,70.)
 	y=h(x,d)+.69
 	pitch=atan((h(x,d+1.)-h(x,d-1.))*.5)
-	road_bank=atan((h(x+.84,d)-h(x-.84,d))/1.68)
+	road_bank=atan((h(x+.84,d)-h(x-.84,d))*cos(pitch)/1.68)
 	roll=road_bank
 	v=22.
 	w=tan(pitch)*v

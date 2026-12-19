@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Sim=preload("motion.gd")
+
 # A uniform slope isolates steering from banks, jumps and terrain changes.
 class SteeringRun extends "motion.gd":
 	func h(_a:float,s:float)->float:
@@ -72,7 +74,7 @@ func test_steering()->bool:
 
 func test_rear_grip_recovery()->bool:
 	for course in 3:
-		var a=preload("motion.gd").new(course,1,true)
+		var a=Sim.new(course,1,true)
 		var peak_slip:=0.
 		for i in 945:
 			a.tick(1./120.,1.,0.,1. if i>=840 else 0.,i>=840)
@@ -100,9 +102,9 @@ func steer_to_gate(a)->float:
 	return clampf((target-a.x-1.42*a.u)*.12,-1.,1.)
 
 func test_gates()->bool:
-	for t in 3:
+	for t in Sim.LENGTH.size():
 		for offset in [-19.,-17.99,0.,17.99,19.]:
-			var a=preload("motion.gd").new(t,0)
+			var a=Sim.new(t,0)
 			a.d=a.LENGTH[t]-.2
 			a.x=a.goal_x()+offset
 			a.y=a.h(a.x,a.d)+.69
@@ -115,27 +117,57 @@ func test_gates()->bool:
 					a.drive(1./120.,1.,0.,steer_to_gate(a),false)
 					if a.finished:break
 				if not a.finished or a.misses!=1:return false
+		# Even from the widest retry offset, a keyboard-only driver should
+		# have time to get back between the posts without another reset.
+		for model in 3:
+			for side in [-1.,1.]:
+				var retry:=Sim.new(t,model)
+				retry.d=retry.goal-.1
+				retry.x=retry.gate_x+side*250.
+				retry.y=retry.h(retry.x,retry.d)+.69
+				retry.v=60.
+				retry.drive(1./120.,1.,0.,0.,false)
+				if retry.misses!=1 or absf(retry.x-retry.gate_x)>70.:return false
+				var turn:=0.
+				for i in 2700:
+					if i%12==0:
+						var err:=retry.gate_x-retry.x-1.42*retry.u
+						turn=signf(err) if absf(err)>1. else 0.
+					retry.drive(1./120.,1.,0.,turn,false)
+					if retry.finished or retry.misses>1:break
+				if not retry.finished or retry.misses!=1:return false
 	print("GATES PASS")
 	return true
+
+func test_terrain(t:int)->bool:
+	var one:=Sim.new(t,0,true,817)
+	var two:=Sim.new(t,0,true,752)
+	var fixed:=Sim.new(t,0,false,817)
+	var other:=Sim.new(t,0,false,752)
+	var variation:=0.
+	for i in 90:
+		var d:=100.*i
+		if fixed.h(20.,d)!=other.h(20.,d):return false
+		var height:=one.h(20.,d)
+		if not is_finite(height):return false
+		variation=maxf(variation,absf(height-two.h(20.,d)))
+		if absf(one.h(20.,d+.01)-height)>.03:return false
+		# Evict the last noise cells, then revisit the same point.
+		one.h(-752.,d+1800.)
+		if one.h(20.,d)!=height:return false
+	return variation>=10.
 
 func _initialize():
 	if not test_gates():
 		printerr("Finish gate test failed")
 		quit(1)
 		return
-	var sim=preload("motion.gd")
-	var one=sim.new(0,0,true,817)
-	var two=sim.new(0,0,true,752)
-	var fixed=sim.new(0,0,false,817)
-	var other=sim.new(0,0,false,752)
-	var variation:=0.
-	for i in 50:
-		var d:=100.*i
-		if fixed.h(20.,d)!=other.h(20.,d):quit(1);return
-		var delta:float=one.h(20.,d)-two.h(20.,d)
-		variation=maxf(variation,absf(delta))
-		if absf(one.h(20.,d+.01)-one.h(20.,d))>.03:quit(1);return
-	if variation<10.:quit(1);return
+	for t in Sim.LENGTH.size():
+		if not test_terrain(t):
+			printerr("Terrain seed or continuity failed on course ",t)
+			quit(1)
+			return
+	print("TERRAIN PASS ",Sim.LENGTH.size()," courses")
 	if not test_bank():
 		printerr("Excessive bank or unloaded wheel at 180 km/h")
 		quit(1)
@@ -148,9 +180,9 @@ func _initialize():
 		printerr("Freeride rear grip recovery failed")
 		quit(1)
 		return
-	for t in 3:
+	for t in Sim.LENGTH.size():
 		for c in 3:
-			var a=preload("motion.gd").new(t,c,true)
+			var a=Sim.new(t,c,true)
 			var jump=0.
 			var gap=100.
 			var drop=0.
@@ -168,14 +200,14 @@ func _initialize():
 					drop=maxf(drop,touchdown-a.v)
 			print(t,c," freeride d %.0f v %.1f jump %.2f gap %.2f loss %.1f"%[a.d,a.peak*3.6,jump,gap,drop*3.6])
 			if a.d<5500 or gap<.4 or jump<.6 or jump>3.5 or drop>6.:quit(1);return
-	for t in 3:
+	for t in Sim.LENGTH.size():
 		for c in 3:
-			var a=preload("motion.gd").new(t,c)
+			var a=Sim.new(t,c)
 			var bonuses:=0
 			var combo:=0
 			var peak:=0.
 			var gap:=100.
-			for i in 15000:
+			for i in 24000:
 				a.drive(1./120.,1.,0.,steer_to_gate(a),false)
 				if a.flow_time==a.FLOW_WINDOW:bonuses+=1
 				combo=maxi(combo,a.flow)
@@ -185,7 +217,7 @@ func _initialize():
 			print(t,c," %.1fs  %.1f km/h  bonuses %d chain %d air %.2f gap %.2f"%[a.clock,a.v*3.6,bonuses,combo,peak,gap])
 			if not a.finished or a.misses or gap<.4 or bonuses<3 or combo<2 or peak<.30 or peak>3.5:quit(1);return
 	for hand in [false,true]:
-		var a=preload("motion.gd").new()
+		var a=Sim.new()
 		var peak=0.
 		for i in 1450:
 			var steer=1. if i>=840 and i<945 else 0.
@@ -193,13 +225,13 @@ func _initialize():
 			peak=maxf(peak,absf(rad_to_deg(a.slip)))
 		print("hand=",hand," peak=",peak," residual=",rad_to_deg(a.slip)," x=",a.x)
 		if absf(a.slip)>.02 or peak>12. or peak<(3. if hand else .5):quit(1);return
-	for t in 3:
+	for t in Sim.LENGTH.size():
 		for turn in [-1.,1.]:
-			var a=preload("motion.gd").new(t,1)
+			var a=Sim.new(t,1)
 			var gap=10.
 			var jump=0.
 			var loss=0.
-			for i in 10500:
+			for i in 32000:
 				a.tick(1./120.,1.,0.,turn if i>360 else 0.,false)
 				gap=minf(gap,a.y-a.h(a.x,a.d))
 				jump=maxf(jump,a.air)

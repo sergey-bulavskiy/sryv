@@ -30,4 +30,7 @@ void sky() {
 		wall = wall*.60 + daylight*.45;
 	}
 	COLOR = wall;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	COLOR = pow(max(COLOR,vec3(0.)),vec3(.4545));
+#endif
 }

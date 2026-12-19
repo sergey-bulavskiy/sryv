@@ -4,7 +4,7 @@ extends RefCounted
 const EXTENT=Vector3(1.23,1.22,2.61)
 
 static func follow(camera:Camera3D,a,view:int,freeride:bool,cy:float,dt:float,body:Transform3D)->float:
-	cy=lerpf(cy,a.y+a.w*.075,minf(dt*12.,1.))
+	cy=lerpf(cy,body.origin.y+a.w*.075,minf(dt*12.,1.))
 	camera.fov=55.+clampf(a.v,0.,100.)*.155
 	var pull:=clampf(a.v/65.,0.,1.) if freeride and view!=2 else 0.
 	var dist:float=[8.,13.,4.5][view]+pull*3.25
@@ -13,7 +13,7 @@ static func follow(camera:Camera3D,a,view:int,freeride:bool,cy:float,dt:float,bo
 	var lift:float=[3.5,6.4,2.1][view]+pull*1.98
 	var clearance:float=[2.75,4.6,1.5][view]+pull*1.98
 	var eye:=body.origin+back*dist
-	eye.y=clampf(cy-a.y,-.35,.35)+a.y+lift
+	eye.y=clampf(cy-body.origin.y,-.35,.35)+body.origin.y+lift
 	# Keep the whole sight line above convex crests, including the near plane.
 	for i in range(1,9):
 		var t:=i/8.

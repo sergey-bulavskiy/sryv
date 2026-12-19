@@ -37,21 +37,21 @@ func _ready():
 	sound(crunch,2)
 	for i in 2:
 		var particles=CPUParticles3D.new()
-		particles.amount=105
-		particles.lifetime=.52
+		particles.amount=122
+		particles.lifetime=.48
 		particles.direction=Vector3(0,.35,1)
-		particles.spread=28
+		particles.spread=32
 		particles.gravity=Vector3.DOWN*4.
-		particles.initial_velocity_min=1.
-		particles.initial_velocity_max=4.
-		particles.scale_amount_min=.03
-		particles.scale_amount_max=.22
+		particles.initial_velocity_min=1.6
+		particles.initial_velocity_max=5.8
+		particles.scale_amount_min=.12
+		particles.scale_amount_max=.5
 		particles.local_coords=false
 		particles.mesh=QuadMesh.new()
 		var mat=ShaderMaterial.new()
 		mat.shader=preload("powder.gdshader")
 		var gradient=Gradient.new()
-		gradient.colors=PackedColorArray([Color("eefaff96"),Color("cbe4ff00")])
+		gradient.colors=PackedColorArray([Color("eefaffbd"),Color("cbe4ff00")])
 		particles.color_ramp=gradient
 		particles.mesh.material=mat
 		particles.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -60,7 +60,6 @@ func _ready():
 		spray.append(particles)
 func update(a,car,running,gas,dt):
 	flakes.set_shader_parameter("speed",a.v)
-	flakes.set_shader_parameter("density",[.68,1.15,.85][a.course])
 	if running:tracks_update(a,car)
 	var on=running and not muted
 	var g=clampi(int(a.v/11.),0,5)
@@ -75,9 +74,12 @@ func update(a,car,running,gas,dt):
 		crunch.play()
 	for i in 2:
 		var obj=spray[i]
-		obj.emitting=running and a.v>6 and a.air==0
-		obj.position=car.hubs[i+2].global_position+Vector3(0,-.31,.28)
-		obj.scale_amount_max=clampf(.14+a.v*.003+absf(a.slip)*1.5+a.landing*.31,.1,.49)
+		obj.emitting=running and a.v>6 and car.touching[i+2]
+		var up:Vector3=car.basis.y
+		var side:=1. if i else -1.
+		obj.position=car.hubs[i+2].global_position-up*(car.radius-.095)+car.basis.z*.18
+		obj.direction=(up*.82+car.basis.z*.57+car.basis.x*(side*.32-a.slip*2.)).normalized()
+		obj.scale_amount_max=clampf(.20+a.v*.0045+absf(a.slip)*2.1+a.landing*.4,.2,.96)
 func _exit_tree():
 	for player in [wind,motor,crunch]:
 		player.stop()
@@ -85,7 +87,7 @@ func _exit_tree():
 var flakes=ShaderMaterial.new()
 var trail=ImmediateMesh.new()
 var samples=[]
-var trail_mat=StandardMaterial3D.new()
+var trail_mat=ShaderMaterial.new()
 func weather():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=591
@@ -108,32 +110,44 @@ func weather():
 	var tracks=MeshInstance3D.new()
 	tracks.mesh=trail
 	tracks.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	trail_mat.albedo_color=Color("65779864")
-	trail_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	trail_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	trail_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	trail_mat.shader=preload("tire_tracks.gdshader")
 	tracks.material_override=trail_mat
 	add_child(tracks)
+func add_track_row(row:Array,start:int):
+	for edge in 2:
+		var p:Vector3=row[start+edge]
+		trail.surface_set_uv(Vector2(float(edge),-p.z))
+		trail.surface_add_vertex(p)
+
 func tracks_update(a,car):
 	if not samples.is_empty() and a.d-samples.back()[0]<.46:return
-	var row=[a.d,a.air<.01]
-	for i in [2,3]:
-		for side in [-.146,.146]:
-			var p=car.hubs[i].global_position+car.basis.x*side
-			p.y=a.h(p.x,-p.z)+.037
-			row.append(p)
+	var contact:=int(car.touching[2])+2*int(car.touching[3])
+	var row:=[a.d,contact]
+	if contact:
+		for i in [2,3]:
+			# Use the foot of the tyre, including the lateral shift on a bank.
+			var foot:Vector3=car.hubs[i].global_position-car.basis.y*car.radius
+			for side in [-.20,.20]:
+				var p:Vector3=foot+car.basis.x*side
+				p.y=a.h(p.x,-p.z)+.025
+				row.append(p)
 	samples.append(row)
 	if samples.size()>38:samples.pop_front()
 	trail.clear_surfaces()
 	if samples.size()<2:return
-	var active=false
-	for i in range(1,samples.size()):
-		var prev=samples[i-1]
-		var cur=samples[i]
-		if not (prev[1] and cur[1]):continue
-		if not active:
-			trail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-			active=true
-		for j in [2,4]:
-			for v in [prev[j],prev[j+1],cur[j],cur[j],prev[j+1],cur[j+1]]:trail.surface_add_vertex(v)
-	if active:trail.surface_end()
+	trail_mat.set_shader_parameter("last_d",a.d)
+	for wheel in [2,4]:
+		var active:=false
+		for i in range(1,samples.size()):
+			var prev:Array=samples[i-1]
+			var cur:Array=samples[i]
+			if not (prev[1] & cur[1] & (wheel>>1)):
+				if active:trail.surface_end()
+				active=false
+				continue
+			if not active:
+				trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+				add_track_row(prev,wheel)
+				active=true
+			add_track_row(cur,wheel)
+		if active:trail.surface_end()
