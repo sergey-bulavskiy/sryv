@@ -3,7 +3,8 @@ extends RefCounted
 const LIMITS={
 	"steering":[1.2,.6,1.6], "response":[20.,8.,35.], "grip":[1.25,.7,1.6],
 	"drift_kmh":[210.,100.,400.], "drift_steer":[.85,.5,.98],
-	"drift_grip":[.89,.65,1.], "handbrake_grip":[.43,.25,.7], "recovery":[.15,.08,.6]
+	"drift_grip":[.89,.65,1.], "handbrake_grip":[.43,.25,.7], "recovery":[.15,.08,.6],
+	"air_assist":[1.,0.,1.]
 }
 var values:Dictionary={}
 

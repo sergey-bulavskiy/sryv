@@ -273,8 +273,8 @@ func menu():
 	spring_panel.hide()
 	spring_label.hide()
 	spring_bar.hide()
-	for item in [menu_panel,title,brand,panorama,info,hint,action_label,action_back,exit_label]:item.visible=state!=1
-	for item in [index_label,terrain_note,vehicle_label,mode_label,summary_label]:item.visible=state==0
+	for item in [menu_panel,title,panorama,info,hint,action_label,action_back,exit_label]:item.visible=state!=1
+	for item in [brand,index_label,terrain_note,vehicle_label,mode_label,summary_label]:item.visible=state==0
 	for item in [stats,speed,bar,slide]:item.visible=state==1
 	for panel in race_panels:panel.visible=state==1
 	title.text=["СРЫВ.","","ПАУЗА","ФИНИШ"][state]

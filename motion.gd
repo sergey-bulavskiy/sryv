@@ -247,7 +247,13 @@ func tick(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 		air+=dt
 		flight+=dt
 		# Air controls change attitude only. Positive turn lowers the right side.
-		spin+=dt*(1.34*turn-spin*3.4)
+		# Steer relative to the flight path. A long key press should settle
+		# at a small yaw offset instead of winding the car up to the lock.
+		# Neither torque changes the velocity vector in mid-air.
+		var free_spin:=1.34*turn-3.4*spin
+		var aligned_spin:=2.45*turn+14.*slip-6.6*spin
+		var alignment:float=tuning.air_assist*smoothstep(.055,.175,absf(slip))
+		spin+=dt*(free_spin if hand else lerpf(free_spin,aligned_spin,alignment))
 		if gas<.5 or brake>.5:held_throttle=false
 		# Carrying throttle over a crest shouldn't force a nosedive.
 		var pitch_input:=brake-gas
@@ -339,7 +345,7 @@ func drive(dt:float,gas:float,brake:float,turn:float,hand:bool,press:=false):
 	clear_flow()
 	recovery=.85
 	d=LENGTH[course]-330.
-	x=goal_x()+clampf(x-goal_x(),-70.,70.)
+	x=goal_x()+clampf(x-goal_x(),-55.,55.)
 	y=h(x,d)+.69
 	pitch=atan((h(x,d+1.)-h(x,d-1.))*.5)
 	road_bank=atan((h(x+.84,d)-h(x-.84,d))*cos(pitch)/1.68)

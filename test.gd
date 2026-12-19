@@ -127,7 +127,7 @@ func test_gates()->bool:
 				retry.y=retry.h(retry.x,retry.d)+.69
 				retry.v=60.
 				retry.drive(1./120.,1.,0.,0.,false)
-				if retry.misses!=1 or absf(retry.x-retry.gate_x)>70.:return false
+				if retry.misses!=1 or not is_equal_approx(retry.x,retry.gate_x+side*55.):return false
 				var turn:=0.
 				for i in 2700:
 					if i%12==0:

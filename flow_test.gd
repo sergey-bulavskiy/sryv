@@ -118,6 +118,31 @@ func check_controls()->bool:
 		and right.yaw>.08 and left.yaw<-.08 and right.u==0. and left.u==0. \
 		and right.v==left.v and right.w==left.w
 
+func check_air_steering()->bool:
+	for side in [-1.,1.]:
+		for duration in [12,240]:
+			var assisted:=Ramp.new()
+			var free:=Ramp.new()
+			var hand:=Ramp.new()
+			free.tuning.air_assist=0.
+			for car in [assisted,free,hand]:
+				car.v=60.
+				car.y=180.
+			for i in 240:
+				var turn:float=side if i<duration else 0.
+				for car in [assisted,free,hand]:
+					car.tick(DT,1.,0.,turn,car==hand)
+				if not is_equal_approx(free.yaw,hand.yaw):return false
+				if assisted.u!=free.u or assisted.v!=free.v or assisted.w!=free.w:return false
+				if i==59 and assisted.yaw*side<.02:return false
+			if duration==12:
+				# A quick tap must remain available for fine corrections.
+				if not is_equal_approx(assisted.yaw,free.yaw):return false
+			else:
+				if absf(assisted.slip)>deg_to_rad(12.) or absf(free.slip)<deg_to_rad(30.):return false
+				if assisted.yaw*side<.14:return false
+	return true
+
 class SnowLip extends "motion.gd":
 	func h(_x:float,s:float)->float:
 		return -.23*s-3.*tanh((s-82.)/12.)
@@ -171,7 +196,7 @@ func _init():
 	elif not check_rebound():
 		printerr("Suspension rebound failed")
 		quit(1)
-	elif not check_controls():
+	elif not check_controls() or not check_air_steering():
 		printerr("Air control checks failed")
 		quit(1)
 	else:
